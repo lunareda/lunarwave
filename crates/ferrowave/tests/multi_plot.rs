@@ -24,6 +24,7 @@ fn make_tran_corner(corner: &str, xs: Vec<f64>, ys: Vec<f64>) -> Plot {
         corner: Some(corner.to_owned()),
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     }
 }
 
@@ -45,6 +46,7 @@ fn make_ac_corner(corner: &str, freqs: Vec<f64>, vals: Vec<Complex64>) -> Plot {
         corner: Some(corner.to_owned()),
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     }
 }
 

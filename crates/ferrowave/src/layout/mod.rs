@@ -493,6 +493,12 @@ fn build_pane(
         let (src_plot, src_xs) = plot_cache
             .get(&src_idx)
             .ok_or(WaveformError::PlotNotFound)?;
+        // A digital trace from a dump has no samples on the X axis; it shows in logic lanes.
+        if src_plot.digital_trace(&trace_spec.signal).is_some()
+            && resolve_trace_signal(src_plot, &trace_spec.signal).is_err()
+        {
+            continue;
+        }
         let sig = resolve_trace_signal(src_plot, &trace_spec.signal)?;
         let ys = extract_projected_y(&sig, trace_spec.projection);
         let scale_for_side = match trace_spec.y_axis {

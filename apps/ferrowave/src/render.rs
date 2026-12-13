@@ -118,13 +118,20 @@ pub fn view_for(dataset: &WaveformDataset, req: &RenderRequest) -> Result<Wavefo
         .get(idx)
         .ok_or_else(|| "The file has no plots.".to_owned())?;
     if !req.signals.is_empty() {
-        for name in &req.signals {
+        // A digital trace read from a dump shows in logic lanes, below the analogue panes.
+        let (digital, analog): (Vec<&String>, Vec<&String>) =
+            req.signals.iter().partition(|name| {
+                plot.digital_trace(name).is_some() && resolve_trace_signal(plot, name).is_err()
+            });
+        for name in &analog {
             if let Err(e) = resolve_trace_signal(plot, name) {
                 let known: Vec<&str> = plot
                     .signals
                     .iter()
-                    .take(12)
+                    .skip(1)
                     .map(|s| s.name.as_str())
+                    .chain(plot.digital_traces().map(|t| t.name.as_str()))
+                    .take(12)
                     .collect();
                 return Err(format!(
                     "`{name}` is not in plot \"{}\" ({e}). Signals include: {}",
@@ -133,14 +140,22 @@ pub fn view_for(dataset: &WaveformDataset, req: &RenderRequest) -> Result<Wavefo
                 ));
             }
         }
-        let traces = req.signals.iter().map(WaveformTraceConfig::new);
+        let traces = analog
+            .iter()
+            .map(|name| WaveformTraceConfig::new(name.as_str()));
         wf.panes = if req.stack {
             traces
                 .map(|t| WaveformPaneConfig::with_traces(vec![t]))
                 .collect()
+        } else if analog.is_empty() {
+            Vec::new()
         } else {
             vec![WaveformPaneConfig::with_traces(traces.collect())]
         };
+        wf.active_pane_idx = None;
+        for name in digital {
+            wf.toggle_digital_trace(name, false);
+        }
         wf.active_pane_idx = Some(0);
     }
     Ok(wf)
@@ -210,6 +225,16 @@ pub fn describe(path: &Path) -> Result<String, String> {
             if j != plot.x_index {
                 let _ = writeln!(out, "  {} [{}]", sig.name, sig.unit);
             }
+        }
+        for trace in plot.digital_traces() {
+            let _ = writeln!(
+                out,
+                "  {} [{} bit{}, {} changes]",
+                trace.name,
+                trace.width,
+                if trace.width == 1 { "" } else { "s" },
+                trace.changes.len()
+            );
         }
     }
     Ok(out)

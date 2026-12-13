@@ -939,7 +939,7 @@ dependencies = [
 
 [[package]]
 name = "ferrowave"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -948,13 +948,15 @@ dependencies = [
 
 [[package]]
 name = "ferrowave-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "egui",
  "ferrowave",
  "ferrowave-egui",
+ "ferrowave-fst",
  "ferrowave-raw",
+ "ferrowave-vcd",
  "rfd",
  "serde",
  "serde_json",
@@ -964,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "ferrowave-egui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "egui",
  "ferrowave",
@@ -974,11 +976,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrowave-fst"
+version = "0.3.0"
+dependencies = [
+ "ferrowave",
+ "ferrowave-vcd",
+ "lz4_flex",
+ "miniz_oxide 0.9.1",
+ "num_enum",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ferrowave-raw"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ferrowave",
  "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ferrowave-vcd"
+version = "0.3.0"
+dependencies = [
+ "ferrowave",
  "thiserror 2.0.21",
 ]
 
@@ -1625,6 +1647,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lz4_flex"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a027efd2ad3c4dbb4123b5c018e3efbe7f6236da7c7612f122dad030f5d2de5"
+dependencies = [
+ "twox-hash",
+]
+
+[[package]]
 name = "malloc_buf"
 version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1689,6 +1720,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
 dependencies = [
  "adler2",
+ "serde",
  "simd-adler32",
 ]
 
@@ -2982,6 +3014,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
+
+[[package]]
 name = "type-map"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3783,7 +3821,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "yoke"

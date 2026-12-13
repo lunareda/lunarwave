@@ -24,6 +24,7 @@ fn sample_tran_plot() -> Plot {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     }
 }
 
@@ -81,6 +82,7 @@ fn renders_valid_escaped_svg_and_png_for_transient_and_bode() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
     let bode_spec_res = PlotSpec::from_signals(&bode_plot, &[], 640, 420);
     assert!(bode_spec_res.is_ok());
@@ -149,6 +151,7 @@ fn renders_valid_escaped_svg_and_png_for_transient_and_bode() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
     let many_spec = PlotSpec {
         width: 480,

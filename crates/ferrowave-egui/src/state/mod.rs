@@ -49,12 +49,13 @@ impl WaveformTraceConfig {
     /// True when `plot` has this trace's signal, or every member of its bus.
     #[must_use]
     pub fn resolves(&self, plot: &Plot) -> bool {
+        let found = |name: &str| {
+            plot.digital_trace(name).is_some() || resolve_trace_signal(plot, name).is_ok()
+        };
         if self.bus.is_empty() {
-            resolve_trace_signal(plot, &self.expr).is_ok()
+            found(&self.expr)
         } else {
-            self.bus
-                .iter()
-                .all(|name| resolve_trace_signal(plot, name).is_ok())
+            self.bus.iter().all(|name| found(name))
         }
     }
 
@@ -465,6 +466,7 @@ impl WaveformUiState {
             self.panes.push(WaveformPaneConfig::with_traces(selected));
         }
         self.active_pane_idx = (!self.panes.is_empty()).then_some(0);
+        self.seed_digital_lanes(plot);
     }
 
     /// Position dual A/B cursors at 25% and 75% of `plot`'s X axis.

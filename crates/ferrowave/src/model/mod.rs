@@ -2,6 +2,7 @@
 //! Core format-agnostic waveform dataset model (`WaveformDataset`, `Plot`, `Signal`).
 
 pub mod digital;
+pub mod dump;
 pub mod live;
 pub mod notes;
 pub mod sweep;
@@ -10,6 +11,7 @@ pub mod units;
 use serde::{Deserialize, Serialize};
 
 use crate::WaveformError;
+use crate::model::digital::{DigitalGroup, DigitalTrace};
 
 /// Maximum number of plots allowed in a single [`WaveformDataset`].
 pub const MAX_PLOTS_PER_DATASET: usize = 256;
@@ -242,6 +244,10 @@ pub struct Plot {
     pub source_points: Option<usize>,
     #[serde(default)]
     pub downsampled: bool,
+    /// Digital signals read from a value-change dump, by scope. Their changes carry their own
+    /// times, so they do not follow the X axis's sample points.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub digital: Vec<DigitalGroup>,
 }
 
 impl Plot {
@@ -324,6 +330,31 @@ impl Plot {
         })
     }
 
+    /// Every digital trace of the plot, scope by scope.
+    pub fn digital_traces(&self) -> impl Iterator<Item = &DigitalTrace> {
+        self.digital.iter().flat_map(|g| g.traces.iter())
+    }
+
+    /// Look up a digital trace by its full path (`tb.dut.count`), or by its name without the
+    /// path (`count`) when that names exactly one trace.
+    #[must_use]
+    pub fn digital_trace(&self, query: &str) -> Option<&DigitalTrace> {
+        let wanted = query.trim();
+        if wanted.is_empty() {
+            return None;
+        }
+        if let Some(found) = self.digital_traces().find(|t| t.name == wanted) {
+            return Some(found);
+        }
+        let mut leaf = self
+            .digital_traces()
+            .filter(|t| t.name.rsplit('.').next() == Some(wanted));
+        match (leaf.next(), leaf.next()) {
+            (Some(only), None) => Some(only),
+            _ => None,
+        }
+    }
+
     /// Number of sample points in this plot.
     #[must_use]
     pub fn point_count(&self) -> usize {
@@ -368,7 +399,7 @@ impl Plot {
         if xs.iter().any(|x| !x.is_finite()) {
             return Err(WaveformError::NonFiniteAxis);
         }
-        Ok(())
+        dump::validate_groups(&self.digital)
     }
 }
 

@@ -2,7 +2,7 @@
 //! Viewer state for the waveform extras: horizontal cursors, notes being moved or edited, the
 //! picked curve of a sweep family, X-Y and logic lane panes, and results that are still arriving.
 
-use ferrowave::{PaneMode, Radix};
+use ferrowave::{PaneMode, Plot, Radix};
 
 use crate::state::{WaveformPaneConfig, WaveformTraceConfig, WaveformUiState};
 
@@ -32,7 +32,66 @@ pub struct WaveformExtras {
     pub live: bool,
 }
 
+/// Most digital traces the first view of a dump shows.
+const FIRST_VIEW_LANES: usize = 12;
+
+fn is_lanes(pane: &WaveformPaneConfig) -> bool {
+    matches!(pane.mode, PaneMode::Lanes { .. })
+}
+
 impl WaveformUiState {
+    /// Show or hide the digital trace `name` read from a dump. It has no samples on the X axis,
+    /// so it goes into a lanes pane: the active one when that is a lanes pane, else the first,
+    /// else a new one; or into a new lanes pane when `new_pane`.
+    pub fn toggle_digital_trace(&mut self, name: &str, new_pane: bool) {
+        if !new_pane {
+            for pane in &mut self.panes {
+                if let Some(pos) = pane
+                    .traces
+                    .iter()
+                    .position(|t| t.expr.eq_ignore_ascii_case(name))
+                {
+                    pane.traces.remove(pos);
+                    return;
+                }
+            }
+        }
+        let target = if new_pane {
+            None
+        } else {
+            self.active_pane_idx
+                .filter(|&i| self.panes.get(i).is_some_and(is_lanes))
+                .or_else(|| self.panes.iter().position(is_lanes))
+        };
+        if let Some(idx) = target
+            && let Some(pane) = self.panes.get_mut(idx)
+        {
+            pane.traces.push(WaveformTraceConfig::new(name));
+            self.active_pane_idx = Some(idx);
+        } else {
+            self.panes
+                .push(lanes_pane(vec![WaveformTraceConfig::new(name)]));
+            self.active_pane_idx = Some(self.panes.len() - 1);
+        }
+    }
+
+    /// Add the first digital traces of a plot read from a dump in a lanes pane, below the
+    /// analogue traces the first view already has.
+    pub(crate) fn seed_digital_lanes(&mut self, plot: &Plot) {
+        let traces: Vec<WaveformTraceConfig> = plot
+            .digital_traces()
+            .take(FIRST_VIEW_LANES)
+            .map(|t| WaveformTraceConfig::new(t.name.clone()))
+            .collect();
+        if traces.is_empty() {
+            return;
+        }
+        self.panes.push(lanes_pane(traces));
+        if self.active_pane_idx.is_none() {
+            self.active_pane_idx = Some(0);
+        }
+    }
+
     /// Turn the horizontal cursors on (on the active pane) or off.
     pub fn toggle_y_cursors(&mut self) {
         self.extras.y_cursors = match self.extras.y_cursors {
@@ -102,6 +161,13 @@ impl WaveformUiState {
         if let Some(pane) = self.panes.get_mut(ui_pane) {
             pane.ungroup_bus(trace);
         }
+    }
+}
+
+fn lanes_pane(traces: Vec<WaveformTraceConfig>) -> WaveformPaneConfig {
+    WaveformPaneConfig {
+        mode: PaneMode::Lanes { radix: Radix::Hex },
+        ..WaveformPaneConfig::with_traces(traces)
     }
 }
 

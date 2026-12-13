@@ -49,6 +49,7 @@ fn plot_validation_catches_length_mismatch_and_non_finite_axis() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
     assert!(matches!(
         bad_len.validate(),
@@ -68,6 +69,7 @@ fn plot_validation_catches_length_mismatch_and_non_finite_axis() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
     assert_eq!(bad_axis.validate(), Err(WaveformError::NonFiniteAxis));
 }
@@ -95,6 +97,7 @@ fn signal_lookup_handles_case_and_v_net_wrapper() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
     assert!(plot.validate().is_ok());
     assert_eq!(plot.x_values(), Some(vec![100.0]));

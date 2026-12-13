@@ -970,5 +970,6 @@ fn build_plot(
             .filter(|c| !c.is_empty()),
         source_points,
         downsampled,
+        digital: Vec::new(),
     }
 }

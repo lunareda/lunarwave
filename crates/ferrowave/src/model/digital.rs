@@ -54,6 +54,17 @@ pub struct DigitalTrace {
     pub changes: Vec<DigitalChange>,
 }
 
+/// The digital signals of one scope of a design (a module instance), as a value-change dump file
+/// lists them. Each trace's name is its full hierarchical path, such as `tb.dut.count`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct DigitalGroup {
+    /// The scope's own name, such as `dut`.
+    pub name: String,
+    /// The scope's full path, such as `tb.dut`.
+    pub scope: String,
+    pub traces: Vec<DigitalTrace>,
+}
+
 /// How a bus value is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
