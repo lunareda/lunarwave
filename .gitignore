@@ -1,0 +1,4 @@
+target/
+reference/
+memory_bank/
+.DS_Store

@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Viewer state for the waveform extras: horizontal cursors, notes being moved or edited, the
+//! picked curve of a sweep family, X-Y and logic lane panes, and results that are still arriving.
+
+use ferrowave::{PaneMode, Radix};
+
+use crate::state::{WaveformPaneConfig, WaveformTraceConfig, WaveformUiState};
+
+/// Two horizontal cursors on one pane, at left-axis values. Values that are not finite are
+/// placed at a third and two thirds of the pane's range when it is next drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct YCursors {
+    pub ui_pane: usize,
+    pub a: f64,
+    pub b: f64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WaveformExtras {
+    pub y_cursors: Option<YCursors>,
+    pub dragging_y_cursor: Option<&'static str>,
+    /// A note being dragged, by its index in the notes list.
+    pub dragging_note: Option<usize>,
+    /// From the pointer to the dragged note's point when it was grabbed, so the note keeps its
+    /// place under the pointer instead of jumping to it.
+    pub note_grab_offset: egui::Vec2,
+    /// A note whose text is being edited, with the text so far.
+    pub editing_note: Option<(usize, String)>,
+    /// The plot index of the sweep curve picked on the plot; the others are drawn faint.
+    pub family_pick: Option<usize>,
+    /// The results are still arriving: keep the zoom when they change.
+    pub live: bool,
+}
+
+impl WaveformUiState {
+    /// Turn the horizontal cursors on (on the active pane) or off.
+    pub fn toggle_y_cursors(&mut self) {
+        self.extras.y_cursors = match self.extras.y_cursors {
+            Some(_) => None,
+            None => Some(YCursors {
+                ui_pane: self.active_pane_idx.unwrap_or(0),
+                a: f64::NAN,
+                b: f64::NAN,
+            }),
+        };
+        self.extras.dragging_y_cursor = None;
+    }
+
+    /// Show `ui_pane` as traces against X, an X-Y plot or logic lanes.
+    pub fn set_pane_mode(&mut self, ui_pane: usize, mode: PaneMode) {
+        if let Some(pane) = self.panes.get_mut(ui_pane) {
+            pane.mode = mode;
+            pane.split_buses_outside_lanes();
+            pane.y_range = None;
+            pane.right_y_range = None;
+        }
+        if self.extras.y_cursors.is_some_and(|c| c.ui_pane == ui_pane) {
+            self.extras.y_cursors = None;
+        }
+    }
+
+    /// Set how the buses of a lanes pane write their values.
+    pub fn set_lane_radix(&mut self, ui_pane: usize, radix: Radix) {
+        if let Some(pane) = self.panes.get_mut(ui_pane)
+            && matches!(pane.mode, PaneMode::Lanes { .. })
+        {
+            pane.mode = PaneMode::Lanes { radix };
+        }
+    }
+
+    /// Group the visible one-bit lanes of `ui_pane` into one bus lane, the topmost lane being the
+    /// most significant bit. Returns false when fewer than two lanes could be grouped.
+    pub fn group_lanes_into_bus(&mut self, ui_pane: usize) -> bool {
+        let Some(pane) = self.panes.get_mut(ui_pane) else {
+            return false;
+        };
+        let members: Vec<String> = pane
+            .traces
+            .iter()
+            .filter(|t| t.visible && t.bus.is_empty())
+            .map(|t| t.expr.clone())
+            .collect();
+        if members.len() < 2 {
+            return false;
+        }
+        let first = pane
+            .traces
+            .iter()
+            .position(|t| t.visible && t.bus.is_empty())
+            .unwrap_or(0);
+        pane.traces
+            .retain(|t| !(t.visible && t.bus.is_empty() && members.contains(&t.expr)));
+        let name = format!("bus[{}:0]", members.len() - 1);
+        let mut bus = WaveformTraceConfig::new(name);
+        bus.bus = members;
+        pane.traces.insert(first.min(pane.traces.len()), bus);
+        true
+    }
+
+    /// Split a bus lane back into its one-bit lanes.
+    pub fn ungroup_bus(&mut self, ui_pane: usize, trace: usize) {
+        if let Some(pane) = self.panes.get_mut(ui_pane) {
+            pane.ungroup_bus(trace);
+        }
+    }
+}
+
+impl WaveformPaneConfig {
+    /// Split the bus at `trace` back into its one-bit traces, in its place.
+    pub fn ungroup_bus(&mut self, trace: usize) {
+        let Some(bus) = self
+            .traces
+            .get(trace)
+            .filter(|t| !t.bus.is_empty())
+            .cloned()
+        else {
+            return;
+        };
+        self.traces.remove(trace);
+        for (offset, name) in bus.bus.into_iter().enumerate() {
+            self.traces.insert(
+                (trace + offset).min(self.traces.len()),
+                WaveformTraceConfig::new(name),
+            );
+        }
+    }
+
+    /// A bus exists only as a lane: any other pane plots its bits one by one.
+    pub fn split_buses_outside_lanes(&mut self) {
+        if matches!(self.mode, PaneMode::Lanes { .. }) {
+            return;
+        }
+        while let Some(trace) = self.traces.iter().position(|t| !t.bus.is_empty()) {
+            self.ungroup_bus(trace);
+        }
+    }
+}

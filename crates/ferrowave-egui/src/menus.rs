@@ -1,0 +1,398 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Zone-aware right-click context menus for FerroWave panes, axes, and trace chips.
+
+use egui::{Color32, CornerRadius, RichText, Stroke, Vec2};
+use ferrowave::{LineStyle, Plot, PlotColor, PlotTheme, ScaleMode, resolve_trace_signal};
+
+use crate::controls::menu_button;
+use crate::dialog_state::AxisEditDialog;
+use crate::menus_extras::{show_pane_mode_menu, show_ungroup_bus, show_y_cursor_toggle};
+use crate::state::{BodeDisplayMode, WaveformPaneConfig, WaveformUiState};
+use crate::text::section_heading_style;
+
+/// Which interactive zone of the waveform canvas received a right-click.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContextZone {
+    Pane(usize),
+    LeftYAxis(usize),
+    RightYAxis(usize),
+    XAxis,
+    TraceChip { pane_idx: usize, trace_idx: usize },
+}
+
+/// Render zone-aware right-click context menu for FerroWave panes, axes, and trace chips.
+pub fn show_waveform_context_menu(
+    ui: &mut egui::Ui,
+    state: &mut WaveformUiState,
+    plot: &Plot,
+    zone: ContextZone,
+) {
+    crate::text::ensure_text_styles(ui);
+    match zone {
+        ContextZone::TraceChip {
+            pane_idx,
+            trace_idx,
+        } => {
+            show_trace_context_menu(ui, state, pane_idx, trace_idx);
+        }
+        ContextZone::LeftYAxis(pane_idx) => {
+            if let Some(pane) = state.panes.get(pane_idx).cloned() {
+                ui.label(
+                    RichText::new(format!("Left Y Axis (Pane {})", pane_idx + 1))
+                        .text_style(section_heading_style()),
+                );
+                ui.separator();
+                if ui.button("Edit Y-Axis Limits & Tick Step...").clicked() {
+                    state.axis_dialog = Some(AxisEditDialog::for_left_y(
+                        pane_idx,
+                        pane.y_range,
+                        pane.y_tick_step,
+                        pane.y_scale,
+                    ));
+                    ui.close_menu();
+                }
+                let is_log = pane.y_scale == ScaleMode::Log10;
+                if ui.selectable_label(is_log, "Logarithmic Y Scale").clicked()
+                    && let Some(p) = state.panes.get_mut(pane_idx)
+                {
+                    p.y_scale = if is_log {
+                        ScaleMode::Linear
+                    } else {
+                        ScaleMode::Log10
+                    };
+                    p.y_range = None;
+                    ui.close_menu();
+                }
+                if ui.button("Autoscale Y").clicked() {
+                    state.push_zoom_snapshot();
+                    if let Some(p) = state.panes.get_mut(pane_idx) {
+                        p.y_range = None;
+                        p.y_tick_step = None;
+                    }
+                    ui.close_menu();
+                }
+            }
+        }
+        ContextZone::RightYAxis(pane_idx) => {
+            if let Some(pane) = state.panes.get(pane_idx).cloned() {
+                ui.label(
+                    RichText::new(format!("Right Y Axis (Pane {})", pane_idx + 1))
+                        .text_style(section_heading_style()),
+                );
+                ui.separator();
+                if ui.button("Edit Right Y-Axis Limits & Step...").clicked() {
+                    state.axis_dialog = Some(AxisEditDialog::for_right_y(
+                        pane_idx,
+                        pane.right_y_range,
+                        pane.right_y_tick_step,
+                    ));
+                    ui.close_menu();
+                }
+                if ui.button("Autoscale Right Y").clicked() {
+                    state.push_zoom_snapshot();
+                    if let Some(p) = state.panes.get_mut(pane_idx) {
+                        p.right_y_range = None;
+                        p.right_y_tick_step = None;
+                    }
+                    ui.close_menu();
+                }
+            }
+        }
+        ContextZone::XAxis => {
+            ui.label(RichText::new("X Axis").text_style(section_heading_style()));
+            ui.separator();
+            let eff_scale = state.x_scale_override.unwrap_or(plot.default_x_scale);
+            if ui.button("Edit X-Axis Limits & Tick Step...").clicked() {
+                state.axis_dialog = Some(AxisEditDialog::for_x_axis(
+                    state.x_range,
+                    state.x_tick_step,
+                    eff_scale,
+                ));
+                ui.close_menu();
+            }
+            let is_log = eff_scale == ScaleMode::Log10;
+            if ui.selectable_label(is_log, "Logarithmic X Scale").clicked() {
+                state.x_scale_override = Some(if is_log {
+                    ScaleMode::Linear
+                } else {
+                    ScaleMode::Log10
+                });
+                state.x_range = None;
+                ui.close_menu();
+            }
+            if ui.button("Fit X Axis").clicked() {
+                state.push_zoom_snapshot();
+                state.x_range = None;
+                state.x_tick_step = None;
+                ui.close_menu();
+            }
+        }
+        ContextZone::Pane(pane_idx) => {
+            show_pane_context_menu(ui, state, plot, pane_idx);
+        }
+    }
+}
+
+fn show_trace_context_menu(
+    ui: &mut egui::Ui,
+    state: &mut WaveformUiState,
+    pane_idx: usize,
+    trace_idx: usize,
+) {
+    let Some(trace) = state
+        .panes
+        .get(pane_idx)
+        .and_then(|p| p.traces.get(trace_idx))
+        .cloned()
+    else {
+        return;
+    };
+    ui.label(RichText::new(trace.display_name()).text_style(section_heading_style()));
+    ui.separator();
+
+    if ui.button("Attach Cursor A").clicked() {
+        state.attach_cursor("A", &trace.expr);
+        ui.close_menu();
+    }
+    if ui.button("Attach Cursor B").clicked() {
+        state.attach_cursor("B", &trace.expr);
+        ui.close_menu();
+    }
+    show_ungroup_bus(ui, state, pane_idx, trace_idx);
+    ui.separator();
+
+    ui.label("Trace Color");
+    ui.horizontal(|ui| {
+        let palette = PlotTheme::HighContrastDark.palette().trace_colors;
+        for c in palette {
+            let (rect, resp) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::click());
+            let selected = trace.color == Some(c);
+            ui.painter().rect(
+                rect,
+                CornerRadius::same(3),
+                Color32::from_rgb(c.r, c.g, c.b), // ui-components: allow: trace colour swatch
+                Stroke::new(
+                    if selected { 2.0_f32 } else { 1.0_f32 },
+                    if selected {
+                        ui.visuals().strong_text_color()
+                    } else {
+                        ui.visuals().widgets.noninteractive.bg_stroke.color
+                    },
+                ),
+                egui::StrokeKind::Inside,
+            );
+            if resp.clicked()
+                && let Some(tr) = state
+                    .panes
+                    .get_mut(pane_idx)
+                    .and_then(|p| p.traces.get_mut(trace_idx))
+            {
+                tr.color = Some(c);
+                ui.close_menu();
+            }
+        }
+        let current = trace.color.unwrap_or(PlotColor::rgb(200, 200, 200));
+        let mut rgb = [current.r, current.g, current.b];
+        if ui
+            .color_edit_button_srgb(&mut rgb)
+            .on_hover_text("Any colour")
+            .changed()
+            && let Some(tr) = state
+                .panes
+                .get_mut(pane_idx)
+                .and_then(|p| p.traces.get_mut(trace_idx))
+        {
+            tr.color = Some(PlotColor::rgb(rgb[0], rgb[1], rgb[2]));
+        }
+        if ui
+            .small_button("Auto")
+            .on_hover_text("Reset to the theme's colour")
+            .clicked()
+            && let Some(tr) = state
+                .panes
+                .get_mut(pane_idx)
+                .and_then(|p| p.traces.get_mut(trace_idx))
+        {
+            tr.color = None;
+            ui.close_menu();
+        }
+    });
+
+    menu_button(ui, "Line Width", |ui| {
+        for w in [1.0_f32, 1.6, 2.4, 3.2] {
+            let sel = (trace.line_width - w).abs() < 0.15;
+            if ui.selectable_label(sel, format!("{w:.1} px")).clicked()
+                && let Some(tr) = state
+                    .panes
+                    .get_mut(pane_idx)
+                    .and_then(|p| p.traces.get_mut(trace_idx))
+            {
+                tr.line_width = w;
+                ui.close_menu();
+            }
+        }
+    });
+
+    menu_button(ui, "Line Style", |ui| {
+        for (st, name) in [
+            (LineStyle::Solid, "Solid"),
+            (LineStyle::Dashed, "Dashed"),
+            (LineStyle::Dotted, "Dotted"),
+        ] {
+            if ui.selectable_label(trace.line_style == st, name).clicked()
+                && let Some(tr) = state
+                    .panes
+                    .get_mut(pane_idx)
+                    .and_then(|p| p.traces.get_mut(trace_idx))
+            {
+                tr.line_style = st;
+                ui.close_menu();
+            }
+        }
+    });
+
+    let vis_label = if trace.visible {
+        "Hide Trace"
+    } else {
+        "Show Trace"
+    };
+    if ui.button(vis_label).clicked()
+        && let Some(tr) = state
+            .panes
+            .get_mut(pane_idx)
+            .and_then(|p| p.traces.get_mut(trace_idx))
+    {
+        tr.visible = !tr.visible;
+        ui.close_menu();
+    }
+
+    if ui.button("Edit Expression / Label...").clicked() {
+        state.axis_dialog = Some(AxisEditDialog::for_edit_trace(pane_idx, trace_idx, &trace));
+        ui.close_menu();
+    }
+
+    let pane_count = state.panes.len();
+    menu_button(ui, "Move to Pane", |ui| {
+        if ui.button("New Pane").clicked() {
+            let moved = trace.clone();
+            state.remove_trace(pane_idx, trace_idx);
+            state
+                .panes
+                .push(WaveformPaneConfig::with_traces(vec![moved]));
+            ui.close_menu();
+        }
+        for target_idx in 0..pane_count {
+            if target_idx == pane_idx {
+                continue;
+            }
+            if ui.button(format!("Pane {}", target_idx + 1)).clicked() {
+                let moved = trace.clone();
+                if let Some(target_pane) = state.panes.get_mut(target_idx) {
+                    target_pane.traces.push(moved);
+                }
+                state.remove_trace(pane_idx, trace_idx);
+                ui.close_menu();
+            }
+        }
+    });
+
+    ui.separator();
+    if ui.button("Remove Trace").clicked() {
+        state.remove_trace(pane_idx, trace_idx);
+        ui.close_menu();
+    }
+}
+
+fn show_pane_context_menu(
+    ui: &mut egui::Ui,
+    state: &mut WaveformUiState,
+    plot: &Plot,
+    pane_idx: usize,
+) {
+    ui.label(RichText::new(format!("Pane {}", pane_idx + 1)).text_style(section_heading_style()));
+    ui.separator();
+
+    if ui.button("Add Trace / Expression...").clicked() {
+        state.axis_dialog = Some(AxisEditDialog::for_add_expr(Some(pane_idx)));
+        ui.close_menu();
+    }
+    if ui.button("Add New Pane").clicked() {
+        state.add_empty_pane();
+        ui.close_menu();
+    }
+    if ui.button("Delete Pane").clicked() {
+        state.delete_pane(pane_idx);
+        ui.close_menu();
+    }
+    if ui.button("Clear Pane").clicked() {
+        state.clear_pane(pane_idx);
+        ui.close_menu();
+    }
+    show_pane_mode_menu(ui, state, plot, pane_idx);
+    ui.separator();
+
+    if ui.button("Zoom to Fit [F]").clicked() {
+        state.reset_all_zoom();
+        ui.close_menu();
+    }
+    if ui
+        .add_enabled(
+            !state.zoom_history.is_empty(),
+            egui::Button::new("Undo Zoom"),
+        )
+        .clicked()
+    {
+        state.undo_zoom();
+        ui.close_menu();
+    }
+
+    let has_complex = state.panes.get(pane_idx).is_some_and(|p| {
+        p.traces
+            .iter()
+            .any(|t| resolve_trace_signal(plot, &t.expr).is_ok_and(|s| s.data.is_complex()))
+    });
+    if has_complex && let Some(pane) = state.panes.get_mut(pane_idx) {
+        menu_button(ui, "Bode Display", |ui| {
+            for (mode, label) in [
+                (BodeDisplayMode::Overlay, "Overlay (Dual-Axis)"),
+                (BodeDisplayMode::Stacked, "Stacked (Mag + Phase)"),
+                (BodeDisplayMode::MagOnly, "Magnitude Only (dB)"),
+                (BodeDisplayMode::PhaseOnly, "Phase Only (deg)"),
+            ] {
+                if ui.selectable_label(pane.bode_mode == mode, label).clicked() {
+                    pane.bode_mode = mode;
+                    pane.y_range = None;
+                    pane.right_y_range = None;
+                    ui.close_menu();
+                }
+            }
+        });
+    }
+
+    ui.separator();
+    if ui
+        .selectable_label(state.show_grid, "Show Major Grid")
+        .clicked()
+    {
+        state.show_grid = !state.show_grid;
+        ui.close_menu();
+    }
+    if ui
+        .selectable_label(state.show_minor_grid, "Show Minor Grid")
+        .clicked()
+    {
+        state.show_minor_grid = !state.show_minor_grid;
+        ui.close_menu();
+    }
+    if ui
+        .selectable_label(state.cursors_enabled, "Show Cursors")
+        .clicked()
+    {
+        state.cursors_enabled = !state.cursors_enabled;
+        if state.cursors_enabled {
+            state.reset_cursors_to_plot(plot);
+        }
+        ui.close_menu();
+    }
+    show_y_cursor_toggle(ui, state);
+}
