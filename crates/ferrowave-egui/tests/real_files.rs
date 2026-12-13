@@ -131,6 +131,19 @@ fn every_real_plot_builds_each_view_exports_and_keeps_its_saved_view() -> TestRe
                     }
                     renders(&ds, &bode, &format!("{what} {mode:?}"))?;
                 }
+                // An AC plot copies as magnitude and phase columns, one line per sample (it used
+                // to copy nothing).
+                let csv = visible_traces_csv(&ds, &st).ok_or_else(|| format!("{what}: no CSV"))?;
+                let header = csv.lines().next().unwrap_or_default();
+                assert!(
+                    header.contains("(dB)") && header.contains("(deg)"),
+                    "{what}: {header}"
+                );
+                assert_eq!(
+                    csv.lines().count(),
+                    plot.point_count() + 1,
+                    "{what}: CSV rows"
+                );
             } else {
                 // One CSV line per sample under a header naming every visible trace.
                 let csv = visible_traces_csv(&ds, &st).ok_or_else(|| format!("{what}: no CSV"))?;

@@ -127,8 +127,10 @@ impl WaveformUiState {
         }
     }
 
-    /// Group the visible one-bit lanes of `ui_pane` into one bus lane, the topmost lane being the
-    /// most significant bit. Returns false when fewer than two lanes could be grouped.
+    /// Group the visible one-bit lanes of `ui_pane` into one bus lane. When every lane's name
+    /// ends in a bit index with one common stem (`d[3]`, `d3`, `d_3`, `v(d3)`), the highest index
+    /// is the most significant bit and the bus is named `stem[hi:lo]`; otherwise the topmost lane
+    /// is the most significant bit. Returns false when fewer than two lanes could be grouped.
     pub fn group_lanes_into_bus(&mut self, ui_pane: usize) -> bool {
         let Some(pane) = self.panes.get_mut(ui_pane) else {
             return false;
@@ -149,11 +151,23 @@ impl WaveformUiState {
             .unwrap_or(0);
         pane.traces
             .retain(|t| !(t.visible && t.bus.is_empty() && members.contains(&t.expr)));
-        let name = format!("bus[{}:0]", members.len() - 1);
+        let (members, name) = order_bus_bits(members);
         let mut bus = WaveformTraceConfig::new(name);
         bus.bus = members;
         pane.traces.insert(first.min(pane.traces.len()), bus);
         true
+    }
+
+    /// Swap the most and least significant ends of the bus at `trace`, for buses whose names
+    /// cannot tell their bit order.
+    pub fn reverse_bus_bits(&mut self, ui_pane: usize, trace: usize) {
+        if let Some(bus) = self
+            .panes
+            .get_mut(ui_pane)
+            .and_then(|p| p.traces.get_mut(trace))
+        {
+            bus.bus.reverse();
+        }
     }
 
     /// Split a bus lane back into its one-bit lanes.
@@ -162,6 +176,54 @@ impl WaveformUiState {
             pane.ungroup_bus(trace);
         }
     }
+}
+
+/// The bits of a new bus, most significant first, and its name. Indexed names with one stem
+/// are ordered by index, highest first; any other set keeps its order on screen.
+fn order_bus_bits(members: Vec<String>) -> (Vec<String>, String) {
+    let fallback = format!("bus[{}:0]", members.len().saturating_sub(1));
+    let indexed: Option<Vec<(String, u64)>> = members.iter().map(|m| bit_index(m)).collect();
+    let Some(indexed) = indexed else {
+        return (members, fallback);
+    };
+    let stem = indexed.first().map(|(s, _)| s.clone()).unwrap_or_default();
+    let mut seen: Vec<u64> = indexed.iter().map(|(_, i)| *i).collect();
+    seen.sort_unstable();
+    seen.dedup();
+    if indexed.iter().any(|(s, _)| *s != stem) || seen.len() != indexed.len() {
+        return (members, fallback);
+    }
+    let mut ordered: Vec<(String, u64)> = members
+        .into_iter()
+        .zip(indexed.into_iter().map(|(_, i)| i))
+        .collect();
+    ordered.sort_by_key(|o| std::cmp::Reverse(o.1));
+    let hi = ordered.first().map_or(0, |o| o.1);
+    let lo = ordered.last().map_or(0, |o| o.1);
+    let name = format!("{stem}[{hi}:{lo}]");
+    (ordered.into_iter().map(|(m, _)| m).collect(), name)
+}
+
+/// The stem and bit index at the end of a lane's name: `d[3]`, `d3` and `d_3` give `("d", 3)`;
+/// a voltage or current wrapper such as `v(d3)` is looked through.
+fn bit_index(name: &str) -> Option<(String, u64)> {
+    let name = name.trim();
+    let inner = match (name.find('('), name.strip_suffix(')')) {
+        (Some(open), Some(body)) => body.get(open + 1..)?,
+        _ => name,
+    };
+    let (stem, digits) = if let Some(body) = inner.strip_suffix(']') {
+        let (stem, digits) = body.rsplit_once('[')?;
+        (stem, digits)
+    } else {
+        let cut = inner.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        let (stem, digits) = inner.split_at(cut);
+        (stem.strip_suffix('_').unwrap_or(stem), digits)
+    };
+    if stem.is_empty() || digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some((stem.to_owned(), digits.parse().ok()?))
 }
 
 fn lanes_pane(traces: Vec<WaveformTraceConfig>) -> WaveformPaneConfig {

@@ -287,3 +287,39 @@ fn evaluate_multi_plot_cursors_interpolates_independently_per_x_grid() {
     assert!(partial.traces[1].value_b.is_some());
     assert!(partial.traces[1].delta_y.is_some());
 }
+
+/// Runs of one analysis in one file (a sweep written by a loop) share a plot name and have no
+/// corner. They used to read the same in pickers and legends; now each carries its run number,
+/// and runs with a corner keep their label.
+#[test]
+fn repeated_runs_in_one_file_get_their_own_labels() -> Result<(), Box<dyn Error>> {
+    let run = || {
+        let mut p = make_tran_corner("tt", vec![0.0, 1.0], vec![0.0, 1.0]);
+        p.corner = None;
+        p
+    };
+    let mut ds = WaveformDataset::new();
+    for _ in 0..3 {
+        ds.push_plot(run())?;
+    }
+    ds.push_plot(make_tran_corner("ff", vec![0.0, 1.0], vec![0.0, 1.0]))?;
+    let labels: Vec<String> = ds
+        .plots
+        .iter()
+        .enumerate()
+        .map(|(i, p)| p.display_label(i))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Transient Analysis (run 1)",
+            "Transient Analysis (run 2)",
+            "Transient Analysis (run 3)",
+            "ff",
+        ]
+    );
+    let mut single = WaveformDataset::new();
+    single.push_plot(run())?;
+    assert_eq!(single.plots[0].plot_name, "Transient Analysis");
+    Ok(())
+}

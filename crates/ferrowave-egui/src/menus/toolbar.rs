@@ -7,7 +7,7 @@ use egui::{Button, Response, Ui};
 use ferrowave::{ScaleMode, WaveformDataset};
 
 use crate::analysis::CursorSnap;
-use crate::analysis::export_csv::copy_visible_traces_csv;
+use crate::analysis::export_csv::{copy_visible_traces_csv, has_visible_traces_csv};
 use crate::interact::keys::{CURSORS_KEY, FIT_KEY, NUDGE_KEYS, UNDO_ZOOM_KEY};
 use crate::menus::chrome::ControlSink;
 use crate::menus::controls::menu_button;
@@ -252,7 +252,12 @@ pub fn show_toolbar(
                         ui.close_menu();
                     }
                 }
-                if ui.button("Copy visible traces as CSV").clicked() {
+                let can_copy = has_visible_traces_csv(ds, wf);
+                if ui
+                    .add_enabled(can_copy, Button::new("Copy visible traces as CSV"))
+                    .on_disabled_hover_text("No visible trace to copy")
+                    .clicked()
+                {
                     copy_visible_traces_csv(ui, ds, wf);
                     ui.close_menu();
                 }
