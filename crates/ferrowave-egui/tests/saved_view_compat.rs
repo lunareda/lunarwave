@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use ferrowave::{LineStyle, PaneMode};
-use ferrowave_egui::view::WaveformView;
+use ferrowave_egui::WaveformView;
 
 /// Written by FerroSchem's settings before the split (the shape of `main` at bdf105a).
 const SAVED_BEFORE_SPLIT: &str = r#"{

@@ -51,8 +51,9 @@ uses eframe, winit, wgpu or rfd; only the app does. A new crate goes into the li
 
 ## The widget
 - It draws with the host's colours (`WaveChrome`, the plot theme) and its own small controls in
-  `controls.rs`. No raw `egui::Window`, `egui::Area` or hard-coded colours outside `chrome.rs`,
-  `controls.rs` and the plot painter `paint.rs`; `cargo xtask ui-components` fails on them. Any
+  `menus/controls.rs`. No raw `egui::Window`, `egui::Area` or hard-coded colours outside
+  `menus/chrome.rs`, `menus/controls.rs` and the plot painter `paint/mod.rs`;
+  `cargo xtask ui-components` fails on them. Any
   other exception carries `// ui-components: allow: <reason>`.
 - Control ids stay stable: FerroSchem's web bridge, agent tests and layout snapshots use them.
 - Every action a person can take in the viewer must be reachable without the mouse by the host
@@ -78,6 +79,14 @@ proprietary or non-commercial code. Anything ported from another project is reco
 
 ## Files
 One cohesive job per file, roughly 150 to 650 lines with tests; over 700 is a sign to split.
+
+Each crate's `src/` groups files into folders by area, with `lib.rs` declaring only the folders:
+- `ferrowave`: `model/`, `expr/`, `analysis/`, `layout/`, `render/` and `spec.rs`.
+- `ferrowave-egui`: `state/`, `paint/`, `interact/`, `menus/`, `analysis/` and `spec/`.
+
+No file is named `extras` or `misc`; name a file for what it holds. Tests that use the public API
+go in the crate's `tests/` folder. A test that needs private items goes in a sibling `tests.rs`
+next to the code (`#[cfg(test)] mod tests;`), never inline in the source file.
 
 ## Reference material
 `reference/` and `memory_bank/` are gitignored and never committed.

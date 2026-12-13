@@ -3,9 +3,9 @@
 //! (`WaveChrome` and the plot theme) and its own small controls, not with raw egui windows,
 //! areas or colours.
 //!
-//! Allowed without a marker: `chrome.rs` (the default chrome colours), `controls.rs` (the
-//! widget's own buttons, menus and select) and `paint.rs` (the plot painter, whose colours come
-//! from the plot and trace palettes). Anywhere else a line may carry `ui-components: allow` with
+//! Allowed without a marker: `menus/chrome.rs` (the default chrome colours), `menus/controls.rs`
+//! (the widget's own buttons, menus and select) and `paint/mod.rs` (the plot painter, whose colours
+//! come from the plot and trace palettes). Anywhere else a line may carry `ui-components: allow` with
 //! a short reason. Test modules (everything after `#[cfg(test)]`) are skipped.
 
 use std::{
@@ -16,7 +16,7 @@ use std::{
 
 const ROOT: &str = "crates/ferrowave-egui/src";
 const ALLOW_MARKER: &str = "ui-components: allow";
-const ALLOWED_PREFIXES: &[&str] = &["chrome.rs", "controls.rs", "paint.rs"];
+const ALLOWED_PREFIXES: &[&str] = &["menus/chrome.rs", "menus/controls.rs", "paint/mod.rs"];
 const RAW_PATTERNS: &[&str] = &[
     "Window::new(",
     "Area::new(",
@@ -127,11 +127,12 @@ mod tests {
     #[test]
     fn raw_widgets_are_found_outside_components_unless_marked() {
         let text = "let w = egui::Window::new(\"x\");\nlet c = Color32::WHITE; // ui-components: allow: text measure\n// ui-components: allow: floating card\nlet a = Area::new(id);\n#[cfg(test)]\nlet t = Color32::BLACK;\n";
-        let found = scan("menus.rs", text);
+        let found = scan("menus/mod.rs", text);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 1);
         assert_eq!(found[0].pattern, "Window::new(");
-        assert!(scan("controls.rs", text).is_empty());
-        assert!(scan("paint.rs", text).is_empty());
+        assert!(scan("menus/controls.rs", text).is_empty());
+        assert!(scan("paint/mod.rs", text).is_empty());
+        assert_eq!(scan("paint/lanes.rs", text).len(), 1);
     }
 }

@@ -6,7 +6,12 @@
   switches to the git dependency.
 - Checks: format, lints, tests, layers, UI components, headers, brand check and the browser
   build, locally and on GitHub.
-- Tag `v0.1.0`: the first one FerroSchem will depend on.
+- Source grouped into folders by area (`model/`, `expr/`, `analysis/`, `layout/`, `render/` in
+  `ferrowave`; `state/`, `paint/`, `interact/`, `menus/`, `analysis/`, `spec/` in
+  `ferrowave-egui`). Every test now lives in a crate's `tests/` folder and uses the public API.
+- Tag `v0.1.0`: the first one FerroSchem will depend on. Held until FerroWave is tested on its
+  own: a clean clone, real `.raw` files in a small example app on the web build, damaged inputs,
+  and plots and exports compared with FerroSchem's copies.
 
 ## Next (FerroSchem's `plan/ferrowave-split.md`)
 1. FerroSchem switches to the git dependency pinned to `v0.1.0` and drops its own copies (step 5).

@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::WaveformError;
-use crate::digital::Radix;
+use crate::model::digital::Radix;
 use crate::model::{Plot, ScaleMode, Signal};
 
 /// Minimum allowed plot canvas dimension in pixels.
