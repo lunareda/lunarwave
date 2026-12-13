@@ -39,6 +39,17 @@ ferrowave info out.raw                                     # list plots and sign
 - `cargo run -p ferrowave-app --example screenshots` draws the main views to
   `target/screenshots` without a screen.
 
+## Depending on FerroWave from git
+
+While the repository is private, cargo's own git client cannot sign in to fetch it. Have cargo
+use the system's `git`, which uses your saved GitHub sign-in, in `.cargo/config.toml` (or with
+`CARGO_NET_GIT_FETCH_WITH_CLI=true`):
+
+```toml
+[net]
+git-fetch-with-cli = true
+```
+
 ## Using the widget in an app
 
 The widget draws the plot and its controls. The host draws the panel around it and passes in:

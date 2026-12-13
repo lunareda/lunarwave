@@ -613,6 +613,9 @@ pub const fn glyph_strokes(ch: char) -> &'static [u8] {
             pt!(3, 6),
             pt!(4, 6),
         ],
+        // The phase label of a Bode plot.
+        '∠' => &[pt!(4, 1), pt!(0, 6), pt!(4, 6)],
+        'Δ' => &[pt!(2, 0), pt!(0, 6), pt!(4, 6), pt!(2, 0)],
         _ => &[pt!(0, 1), pt!(4, 1), pt!(4, 5), pt!(0, 5), pt!(0, 1)],
     }
 }
