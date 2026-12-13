@@ -1,0 +1,14 @@
+Three bit counter made of square waves
+V0 b0 0 PULSE(0 1.8 0 10n 10n 0.49u 1u)
+V1 b1 0 PULSE(0 1.8 0 10n 10n 0.99u 2u)
+V2 b2 0 PULSE(0 1.8 0 10n 10n 1.99u 4u)
+R0 b0 0 1k
+R1 b1 0 1k
+R2 b2 0 1k
+.control
+set filetype=FT
+tran 10n 8u
+write logic_tran_FT.raw
+quit
+.endc
+.end

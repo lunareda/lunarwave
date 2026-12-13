@@ -1,0 +1,12 @@
+RLC low-pass
+V1 in 0 AC 1
+R1 in a 50
+L1 a out 1m
+C1 out 0 1u
+.control
+set filetype=FT
+ac dec 20 100 100k
+write rlc_ac_FT.raw
+quit
+.endc
+.end

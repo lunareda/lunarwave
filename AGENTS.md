@@ -74,6 +74,8 @@ proprietary or non-commercial code. Anything ported from another project is reco
   or checks the main behaviour of a feature or a file format.
 - Never test exact colours, fonts, pixel positions, spacing, icons or wording. No sweeps over
   sizes or themes. One behaviour, one test; extend an existing test where possible.
+- Real simulator output for tests lives in `fixtures/raw`, with the netlists and `make.sh` that
+  regenerate it; prefer it to hand-written `.raw` text when a test needs a whole file.
 - Normally 3 to 6 new tests per piece of work and 1 per bug fix. Never delete, ignore or weaken a
   test because it fails.
 

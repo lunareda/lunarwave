@@ -1,0 +1,17 @@
+Several analyses in one file
+V1 in 0 DC 1 AC 1 PULSE(0 1 0 1u 1u 0.5m 1m)
+R1 in out 1k
+C1 out 0 100n
+R2 out 0 10k
+.control
+set filetype=FT
+set appendwrite
+op
+write multi_FT.raw
+tran 2u 2m
+write multi_FT.raw
+ac dec 10 10 1Meg
+write multi_FT.raw
+quit
+.endc
+.end

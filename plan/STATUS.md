@@ -9,9 +9,14 @@
 - Source grouped into folders by area (`model/`, `expr/`, `analysis/`, `layout/`, `render/` in
   `ferrowave`; `state/`, `paint/`, `interact/`, `menus/`, `analysis/`, `spec/` in
   `ferrowave-egui`). Every test now lives in a crate's `tests/` folder and uses the public API.
-- Tag `v0.1.0`: the first one FerroSchem will depend on. Held until FerroWave is tested on its
-  own: a clean clone, real `.raw` files in a small example app on the web build, damaged inputs,
-  and plots and exports compared with FerroSchem's copies.
+- Tested on its own (2026-12-13), with no FerroSchem in the build: every check from a clean
+  clone; real simulator files in `fixtures/raw` read the same whole and streamed and match the
+  circuits; about 1.6 million reads of damaged copies with no crash; a 1 million point file keeps
+  its narrow spikes when downsampled; the viewer drawn and used frame by frame on every real
+  plot; and plots, specs, CSV, measurements, spectra and saved views byte for byte the same as
+  FerroSchem's copies at `127d8f9`. The browser build links and renders the same SVG and CSV as
+  the desktop build; it was not opened in a browser.
+- Tag `v0.1.0`: the first one FerroSchem will depend on, made on GitHub once Loki says so.
 
 ## Next (FerroSchem's `plan/ferrowave-split.md`)
 1. FerroSchem switches to the git dependency pinned to `v0.1.0` and drops its own copies (step 5).

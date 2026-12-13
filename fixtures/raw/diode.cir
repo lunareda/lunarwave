@@ -1,0 +1,12 @@
+Diode DC sweep
+V1 in 0 0
+R1 in a 10
+D1 a 0 DMOD
+.model DMOD D(IS=1e-14 N=1)
+.control
+set filetype=FT
+dc V1 0 2 0.01
+write diode_dc_FT.raw
+quit
+.endc
+.end
