@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Workspace maintenance tasks: `cargo xtask layers` and `cargo xtask brand-check`.
+//! Workspace maintenance tasks: `cargo xtask layers`, `brand-check`, `ui-components` and
+//! `headers`.
 use std::{fs, process::ExitCode};
 
 mod brand;
 mod brand_git;
+mod headers;
+mod ui_guard;
 
 /// The library crates, in order: a crate may depend only on crates listed before it.
 const CRATES: &[&str] = &["ferrowave", "ferrowave-raw", "ferrowave-egui"];
@@ -17,8 +20,10 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         Some("layers") => layers(),
         Some("brand-check") => brand::run_brand_check(args.get(1..).unwrap_or(&[])),
+        Some("ui-components") => ui_guard::run_ui_guard(),
+        Some("headers") => headers::run_headers(),
         _ => {
-            eprintln!("usage: cargo xtask <layers|brand-check> [options]");
+            eprintln!("usage: cargo xtask <layers|brand-check|ui-components|headers> [options]");
             ExitCode::FAILURE
         }
     }

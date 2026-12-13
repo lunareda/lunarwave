@@ -1,5 +1,5 @@
-# The same checks a commit must pass by hand: formatting, lints, tests, the layer rules, the brand
-# check (files and new commit messages) and the browser build.
+# The same checks a commit must pass by hand: formatting, lints, tests, the layer, UI-component
+# and header rules, the brand check (files and new commit messages) and the browser build.
 name: check
 
 on:
@@ -53,6 +53,12 @@ jobs:
 
       - name: Layer rules
         run: cargo xtask layers
+
+      - name: UI component rules
+        run: cargo xtask ui-components
+
+      - name: Licence lines and crash lints
+        run: cargo xtask headers
 
       - name: Brand check (files)
         run: cargo xtask brand-check

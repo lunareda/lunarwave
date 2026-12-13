@@ -33,6 +33,8 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo xtask layers
+cargo xtask ui-components
+cargo xtask headers
 cargo xtask brand-check
 cargo check --target wasm32-unknown-unknown -p ferrowave-egui
 ```
