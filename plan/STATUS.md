@@ -38,7 +38,7 @@
   and puts them in logic lanes (they are skipped in analogue and X-Y panes); a dump's first view
   is its real signals in a pane with up to 12 digital traces in lanes below. The app opens
   `.vcd` files, also by their first bytes, and `render` and `info` handle them. Fixtures in
-  `fixtures/digital` come from Icarus Verilog. Tag `v0.3.0` waits for Loki and the merge.
+  `fixtures/digital` come from Icarus Verilog.
 - Step 8 built (2026-12-13) on the same branch: the FST reader `ferrowave-fst`. Published
   `fst-reader` 0.17.1 aborts the process on some damaged files (it sets aside memory by sizes
   read from the file) and stops with a panic on others, including an environment attribute that
@@ -49,13 +49,14 @@
   too. Fixtures add three files from the reference FST writer (zlib, FastLZ, LZ4 in a gzip
   wrapper), which give equal traces. Tests read every byte flip and thousands of random
   damages of the four FST files with the panic guard off. The app opens `.fst` files, also by
-  their first bytes. Tag `v0.3.0` (VCD and FST) waits for Loki and the merge.
+  their first bytes.
+- Steps 7 and 8 merged into `main` (2026-12-13, merge commit `4fde551`, Loki's yes) and tagged
+  `v0.3.0` there by Loki. FerroSchem uses both readers from that tag (its step 9).
 
 ## Next (FerroSchem's `plan/ferrowave-split.md`)
-1. FerroSchem switches to the git dependency pinned to `v0.1.0` and drops its own copies (step 5).
-2. Tag `v0.2.0` for the app once Loki says so (step 6).
-3. VCD reader `ferrowave-vcd` (step 7) and FST reader `ferrowave-fst` (step 8), both built.
-4. FerroSchem's `wave.load` uses all three readers (step 9).
+Every step of the split is built: FerroSchem's step 9 (its `wave.load` command on tag `v0.3.0`)
+is on FerroSchem's branch `feat/wave-load-vcd-fst`, waiting for Loki before it merges. Nothing in
+FerroWave waits on it. When FerroWave changes next, FerroSchem moves its tag in one commit.
 
 ## Not checked by hand
 The viewer after the move, in FerroSchem's desktop app and web build. The standalone app in a
