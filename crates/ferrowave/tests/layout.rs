@@ -37,6 +37,7 @@ fn from_signals_auto_splits_complex_ac_sweep_into_bode_panes() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
 
     let spec = PlotSpec::from_signals(&plot, &[], 800, 480);
@@ -77,6 +78,7 @@ fn min_max_decimation_caps_vertices_and_preserves_spikes() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
     let spec = PlotSpec::from_signals(&plot, &["v(spike)"], 640, 360);
     assert!(spec.is_ok());
@@ -125,6 +127,7 @@ fn supports_bode_overlay_log_y_expressions_hidden_traces_and_single_point_dc() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
     let overlay = PaneSpec::bode_overlay(Some("Bode".to_owned()), &[("v(out)", None)]);
     let spec = PlotSpec {
@@ -167,6 +170,7 @@ fn supports_bode_overlay_log_y_expressions_hidden_traces_and_single_point_dc() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
     let mut hidden = TraceSpec::real("v(vdd)");
     hidden.visible = false;
@@ -225,6 +229,7 @@ fn empty_pane_spec_builds_valid_empty_pane() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
     let spec = PlotSpec {
         width: 640,

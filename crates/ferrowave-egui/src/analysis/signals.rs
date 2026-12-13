@@ -47,7 +47,8 @@ pub fn group_by_hierarchy<'a>(names: &[&'a str]) -> Vec<(&'a str, Vec<&'a str>)>
     groups.into_iter().collect()
 }
 
-/// The names of `plot`'s signals other than its X axis that contain `filter` (any case).
+/// The names of `plot`'s signals other than its X axis, then its digital traces, that contain
+/// `filter` (any case).
 #[must_use]
 pub fn filtered_signal_names<'a>(plot: &'a Plot, filter: &str) -> Vec<&'a str> {
     let query = filter.trim().to_ascii_lowercase();
@@ -56,6 +57,7 @@ pub fn filtered_signal_names<'a>(plot: &'a Plot, filter: &str) -> Vec<&'a str> {
         .enumerate()
         .filter(|(i, _)| *i != plot.x_index)
         .map(|(_, s)| s.name.as_str())
+        .chain(plot.digital_traces().map(|t| t.name.as_str()))
         .filter(|n| query.is_empty() || n.to_ascii_lowercase().contains(&query))
         .collect()
 }
@@ -94,7 +96,7 @@ pub fn show_signal_browser(
             for (group, members) in group_by_hierarchy(&names) {
                 if group.is_empty() {
                     for name in members {
-                        signal_row(wf, ui, sink, name);
+                        signal_row(wf, ui, sink, plot, name);
                     }
                 } else {
                     egui::CollapsingHeader::new(group)
@@ -102,7 +104,7 @@ pub fn show_signal_browser(
                         .default_open(true)
                         .show(ui, |ui| {
                             for name in members {
-                                signal_row(wf, ui, sink, name);
+                                signal_row(wf, ui, sink, plot, name);
                             }
                         });
                 }
@@ -110,7 +112,15 @@ pub fn show_signal_browser(
         });
 }
 
-fn signal_row(wf: &mut WaveformUiState, ui: &mut Ui, sink: &mut dyn ControlSink, name: &str) {
+fn signal_row(
+    wf: &mut WaveformUiState,
+    ui: &mut Ui,
+    sink: &mut dyn ControlSink,
+    plot: &Plot,
+    name: &str,
+) {
+    // A digital trace read from a dump shows only in logic lanes.
+    let digital = plot.digital_traces().any(|t| t.name == name);
     let active = wf.contains_trace(name);
     ui.horizontal(|ui| {
         let row = ui
@@ -118,14 +128,22 @@ fn signal_row(wf: &mut WaveformUiState, ui: &mut Ui, sink: &mut dyn ControlSink,
             .on_hover_text(format!("{name}\nShift-click: show in a new pane"));
         if row.clicked() {
             let shift = ui.input(|i| i.modifiers.shift);
-            wf.toggle_trace(name, shift);
+            if digital {
+                wf.toggle_digital_trace(name, shift);
+            } else {
+                wf.toggle_trace(name, shift);
+            }
         }
         if ui
             .small_button("+")
             .on_hover_text("Show in a new pane")
             .clicked()
         {
-            wf.add_pane_for(name);
+            if digital {
+                wf.toggle_digital_trace(name, true);
+            } else {
+                wf.add_pane_for(name);
+            }
         }
         sink.register_rect(&format!("waveform.sig.{name}"), row.rect);
     });

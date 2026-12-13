@@ -1,8 +1,8 @@
 # FerroWave
 
 FerroWave is a pure-Rust waveform library and viewer for circuit simulation results, from the
-FerroEDA project. It reads SPICE `.raw` files (Binary and ASCII), plots them, measures them and
-exports SVG and PNG. FerroSchem uses it for its waveform viewer.
+FerroEDA project. It reads SPICE `.raw` files (Binary and ASCII) and VCD value change dumps,
+plots them, measures them and exports SVG and PNG. FerroSchem uses it for its waveform viewer.
 
 License: **GPL-3.0-or-later** (see `LICENSE` and `NOTICE`).
 
@@ -12,10 +12,11 @@ License: **GPL-3.0-or-later** (see `LICENSE` and `NOTICE`).
 |---|---|---|
 | `ferrowave` | The dataset model, trace expressions, measurements, spectrum, plot layout and the SVG and PNG renderer | nothing else in FerroWave, no UI |
 | `ferrowave-raw` | A bounded reader for SPICE `.raw` files, whole or streamed, with signal filtering and min-max downsampling that keeps narrow spikes | `ferrowave` |
+| `ferrowave-vcd` | A bounded reader for VCD files: scopes, logic variables of any width with their aliases as digital traces, and real variables as analogue signals | `ferrowave` |
 | `ferrowave-egui` | The interactive viewer widget for egui: plot, cursors, notes, menus, toolbar, signal browser, side panel, overview strip, analysis tabs and saved views | `ferrowave`, egui |
 | `ferrowave-app` (`apps/ferrowave`) | The standalone FerroWave app, program name `ferrowave` | all of the above, eframe, rfd |
 
-Planned next: VCD and FST readers.
+Planned next: an FST reader.
 
 ## The FerroWave app
 
@@ -23,6 +24,7 @@ Planned next: VCD and FST readers.
 cargo run --release -p ferrowave-app -- out.raw other.raw   # open files, one tab each
 ferrowave render out.raw -s 'v(out)' -s 'v(in)' --stack -o plot.png
 ferrowave info out.raw                                     # list plots and signals
+ferrowave render run.vcd -s tb.dut.count -o lanes.svg      # digital traces draw as lanes
 ```
 
 - Open files from the File menu, by dropping them on the window, or on the command line.
@@ -70,7 +72,7 @@ cargo xtask layers
 cargo xtask ui-components
 cargo xtask headers
 cargo xtask brand-check
-cargo check --target wasm32-unknown-unknown -p ferrowave-egui -p ferrowave-raw
+cargo check --target wasm32-unknown-unknown -p ferrowave-egui -p ferrowave-raw -p ferrowave-vcd
 ```
 
 GitHub runs the same checks on every push (`.github/workflows/check.yml`).

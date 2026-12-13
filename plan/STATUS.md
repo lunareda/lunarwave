@@ -27,12 +27,26 @@
   the side panel with its tabs, cursor readouts, the operating point table and the axis form.
   Tested frame by frame without a screen on every real file; pictures of the main views come
   from `cargo run -p ferrowave-app --example screenshots`. Not yet opened in a real window on
-  a desktop. Tag `v0.2.0` waits for Loki.
+  a desktop. Tagged `v0.2.0` by Loki.
+- Step 7 built (2026-12-13) on branch `feat/vcd-fst-readers`, workspace version 0.3.0: the VCD
+  reader `ferrowave-vcd`. A plot now has optional digital groups (`Plot::digital`, one per
+  scope, each trace named by its full path such as `tb.dut.count`), left out of saved JSON when
+  empty so older saved data loads as before. `ferrowave::model::dump::DumpBuilder` turns scopes,
+  variables and value changes into a plot and keeps the limits on variables, width, scope depth
+  and stored changes, so the FST reader can fill the same builder. Real variables become
+  analogue signals held between changes. The viewer lists digital traces in the signal browser
+  and puts them in logic lanes (they are skipped in analogue and X-Y panes); a dump's first view
+  is its real signals in a pane with up to 12 digital traces in lanes below. The app opens
+  `.vcd` files, also by their first bytes, and `render` and `info` handle them. Fixtures in
+  `fixtures/digital` come from Icarus Verilog. Tag `v0.3.0` waits for Loki and the merge.
+- Step 8 (FST) is on hold: `fst-reader` aborts the process on some damaged files (it sets
+  aside memory by sizes read from the file, and an abort cannot be caught) and stops with a
+  panic on others. The choice of a patched copy, an own reader or accepting the risk is Loki's.
 
 ## Next (FerroSchem's `plan/ferrowave-split.md`)
 1. FerroSchem switches to the git dependency pinned to `v0.1.0` and drops its own copies (step 5).
 2. Tag `v0.2.0` for the app once Loki says so (step 6).
-3. VCD reader `ferrowave-vcd` (step 7) and FST reader `ferrowave-fst` (step 8).
+3. VCD reader `ferrowave-vcd` (step 7, built) and FST reader `ferrowave-fst` (step 8, on hold).
 4. FerroSchem's `wave.load` uses all three readers (step 9).
 
 ## Not checked by hand

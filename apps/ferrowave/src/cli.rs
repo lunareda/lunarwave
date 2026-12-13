@@ -39,7 +39,7 @@ Render options:
       --size WxH                Picture size in pixels (default: 1280x720)
       --theme NAME              dark, high-contrast-dark, warm-dark, light, warm-light, paper
 
-Files: SPICE results in .raw form, text or binary.
+Files: SPICE results in .raw form, text or binary, and VCD value change dumps.
 ";
 
 /// Read the arguments after the program name.

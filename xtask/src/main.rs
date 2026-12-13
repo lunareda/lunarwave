@@ -9,7 +9,12 @@ mod headers;
 mod ui_guard;
 
 /// The library crates, in order: a crate may depend only on crates listed before it.
-const CRATES: &[&str] = &["ferrowave", "ferrowave-raw", "ferrowave-egui"];
+const CRATES: &[&str] = &[
+    "ferrowave",
+    "ferrowave-raw",
+    "ferrowave-vcd",
+    "ferrowave-egui",
+];
 /// UI crates that the libraries may not use.
 const UI_DEPS: &[&str] = &["egui", "eframe", "winit", "wgpu", "rfd"];
 /// Library crates allowed to use egui (and only egui).

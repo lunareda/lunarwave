@@ -7,12 +7,15 @@ use std::path::Path;
 
 use ferrowave::WaveformDataset;
 use ferrowave_raw::{RawError, RawLoadOptions, parse_raw_file};
+use ferrowave_vcd::{VcdError, looks_like_vcd, parse_vcd_file};
 
 /// A result file format the app can open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileFormat {
     /// SPICE `.raw`, Binary or ASCII.
     SpiceRaw,
+    /// VCD, the value change dump digital simulators write.
+    Vcd,
 }
 
 /// Why a file could not be opened.
@@ -28,17 +31,24 @@ pub enum OpenError {
         #[source]
         source: RawError,
     },
+    #[error("{path}: {source}")]
+    Vcd {
+        path: String,
+        #[source]
+        source: VcdError,
+    },
 }
 
 impl FileFormat {
     /// Every format, in the order the open dialog lists them.
-    pub const ALL: [Self; 1] = [Self::SpiceRaw];
+    pub const ALL: [Self; 2] = [Self::SpiceRaw, Self::Vcd];
 
     /// The name shown in the open dialog.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::SpiceRaw => "SPICE results",
+            Self::Vcd => "Value change dumps",
         }
     }
 
@@ -47,6 +57,7 @@ impl FileFormat {
     pub const fn extensions(self) -> &'static [&'static str] {
         match self {
             Self::SpiceRaw => &["raw"],
+            Self::Vcd => &["vcd"],
         }
     }
 
@@ -70,7 +81,10 @@ impl FileFormat {
             .ok()?;
         let text = String::from_utf8_lossy(head.get(..read)?);
         let first = text.trim_start();
-        (first.starts_with("Title:") || first.starts_with("Plotname:")).then_some(Self::SpiceRaw)
+        if first.starts_with("Title:") || first.starts_with("Plotname:") {
+            return Some(Self::SpiceRaw);
+        }
+        looks_like_vcd(head.get(..read)?).then_some(Self::Vcd)
     }
 }
 
@@ -107,7 +121,27 @@ pub fn open_dataset(path: &Path, corner: Option<String>) -> Result<WaveformDatas
                 source,
             })
         }
+        Some(FileFormat::Vcd) => {
+            let mut dataset = parse_vcd_file(path).map_err(|source| OpenError::Vcd {
+                path: shown,
+                source,
+            })?;
+            label_plots(&mut dataset, corner);
+            Ok(dataset)
+        }
         None => Err(OpenError::UnknownFormat(shown)),
+    }
+}
+
+/// Give every plot of a file opened as an overlay the overlay's label.
+fn label_plots(dataset: &mut WaveformDataset, corner: Option<String>) {
+    if let Some(label) = corner
+        .map(|c| c.trim().to_owned())
+        .filter(|c| !c.is_empty())
+    {
+        for plot in &mut dataset.plots {
+            plot.corner = Some(label.clone());
+        }
     }
 }
 

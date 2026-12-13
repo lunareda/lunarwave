@@ -21,6 +21,7 @@ fn sample_tran_plot() -> Plot {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     }
 }
 
@@ -103,6 +104,7 @@ fn evaluates_complex_bode_functions_and_rejects_hostile_inputs() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
 
     let ratio = resolve_trace_signal(&plot, "db(v(vout) / v(vin))");
@@ -159,6 +161,7 @@ fn resolves_ngspice_savecurrents_device_pin_aliases_and_ground_v0() {
         corner: None,
         source_points: None,
         downsampled: false,
+        digital: Vec::new(),
     };
     assert!(resolve_trace_signal(&plot, "i(r1)").is_ok());
     assert!(resolve_trace_signal(&plot, "i(d1)").is_ok());

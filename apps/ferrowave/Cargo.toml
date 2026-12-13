@@ -17,6 +17,7 @@ egui.workspace = true
 ferrowave.workspace = true
 ferrowave-egui.workspace = true
 ferrowave-raw.workspace = true
+ferrowave-vcd.workspace = true
 rfd = "0.15"
 serde.workspace = true
 serde_json.workspace = true

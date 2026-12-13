@@ -2,6 +2,7 @@
 //! Pane layouts other than traces against the shared X axis: X-Y panes, logic lanes, and the
 //! horizontal cursors any pane can carry.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use crate::WaveformError;
@@ -93,13 +94,17 @@ fn empty_pane(pane_spec: &PaneSpec, rect: PlotRect) -> LayoutPane {
     }
 }
 
-/// The digital form of a lane's trace: its own signal, or the bus of its members.
-fn digital_trace(
-    plot: &Plot,
+/// The digital form of a lane's trace: a digital trace read from a dump, a sampled signal, or
+/// the bus of its members.
+fn digital_trace<'a>(
+    plot: &'a Plot,
     xs: &[f64],
     trace: &TraceSpec,
-) -> Result<DigitalTrace, WaveformError> {
-    let one_bit = |name: &str| -> Result<DigitalTrace, WaveformError> {
+) -> Result<Cow<'a, DigitalTrace>, WaveformError> {
+    let one_bit = |name: &str| -> Result<Cow<'a, DigitalTrace>, WaveformError> {
+        if let Some(found) = plot.digital_trace(name) {
+            return Ok(Cow::Borrowed(found));
+        }
         let sig = resolve_trace_signal(plot, name)?;
         match &sig.data {
             SignalData::Digital(levels) => DigitalTrace::from_levels(name, xs, levels),
@@ -109,6 +114,7 @@ fn digital_trace(
                 DigitalTrace::from_analog(name, xs, &ys, low, high)
             }
         }
+        .map(Cow::Owned)
     };
     if trace.bus.is_empty() {
         return one_bit(&trace.signal);
@@ -118,8 +124,8 @@ fn digital_trace(
         .iter()
         .map(|name| one_bit(name))
         .collect::<Result<Vec<_>, _>>()?;
-    let refs: Vec<&DigitalTrace> = members.iter().collect();
-    DigitalTrace::bus(trace.signal.clone(), &refs)
+    let refs: Vec<&DigitalTrace> = members.iter().map(AsRef::as_ref).collect();
+    DigitalTrace::bus(trace.signal.clone(), &refs).map(Cow::Owned)
 }
 
 fn lane_level(word: &LogicWord) -> LaneLevel {
@@ -223,6 +229,12 @@ pub(crate) fn build_xy_pane(
     for (idx, trace) in pane_spec.traces.iter().filter(|t| t.visible).enumerate() {
         let src = trace.plot_index.unwrap_or(primary_plot_index);
         let (plot, xs) = plot_cache.get(&src).ok_or(WaveformError::PlotNotFound)?;
+        // A digital trace from a dump has no samples to pair; it shows in logic lanes.
+        if plot.digital_trace(&trace.signal).is_some()
+            && resolve_trace_signal(plot, &trace.signal).is_err()
+        {
+            continue;
+        }
         let sig = resolve_trace_signal(plot, &trace.signal)?;
         let horizontal = resolve_trace_signal(plot, x_signal)?;
         if h_unit.is_empty() {

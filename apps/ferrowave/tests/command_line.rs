@@ -79,6 +79,41 @@ fn render_draws_real_files_as_svg_and_png() -> TestResult {
 }
 
 #[test]
+fn a_value_change_dump_opens_with_its_digital_traces_in_lanes() -> TestResult {
+    let dir = scratch("vcd")?;
+    // By its first bytes, whatever its name ends in.
+    let vcd = dir.join("counter.dump");
+    std::fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/digital/counter.vcd"),
+        &vcd,
+    )?;
+    let info = describe(&vcd).map_err(|e| e.to_string())?;
+    assert!(info.contains("tb.dut.count [4 bits"));
+    // The first view: the real ramp in a pane, the digital traces in lanes below it.
+    let svg = dir.join("counter.svg");
+    render(&[
+        "render",
+        &vcd.to_string_lossy(),
+        "-o",
+        &svg.to_string_lossy(),
+    ])?;
+    let text = std::fs::read_to_string(&svg)?;
+    assert!(text.contains("tb.ramp") && text.contains("tb.count"));
+    // Chosen digital traces go into lanes too.
+    render(&[
+        "render",
+        &vcd.to_string_lossy(),
+        "-s",
+        "tb.dut.data",
+        "-o",
+        &svg.to_string_lossy(),
+    ])?;
+    assert!(std::fs::read_to_string(&svg)?.contains("tb.dut.data"));
+    std::fs::remove_dir_all(dir)?;
+    Ok(())
+}
+
+#[test]
 fn bad_arguments_and_unknown_signals_are_errors() {
     let rc = fixture("rc_tran_binary.raw");
     let rc = rc.to_string_lossy();
