@@ -6,6 +6,7 @@ use std::io::Read;
 use std::path::Path;
 
 use ferrowave::WaveformDataset;
+use ferrowave_fst::{FstError, looks_like_fst, parse_fst_file};
 use ferrowave_raw::{RawError, RawLoadOptions, parse_raw_file};
 use ferrowave_vcd::{VcdError, looks_like_vcd, parse_vcd_file};
 
@@ -16,6 +17,8 @@ pub enum FileFormat {
     SpiceRaw,
     /// VCD, the value change dump digital simulators write.
     Vcd,
+    /// FST, the compressed binary form of the same data.
+    Fst,
 }
 
 /// Why a file could not be opened.
@@ -37,11 +40,17 @@ pub enum OpenError {
         #[source]
         source: VcdError,
     },
+    #[error("{path}: {source}")]
+    Fst {
+        path: String,
+        #[source]
+        source: FstError,
+    },
 }
 
 impl FileFormat {
     /// Every format, in the order the open dialog lists them.
-    pub const ALL: [Self; 2] = [Self::SpiceRaw, Self::Vcd];
+    pub const ALL: [Self; 3] = [Self::SpiceRaw, Self::Vcd, Self::Fst];
 
     /// The name shown in the open dialog.
     #[must_use]
@@ -49,6 +58,7 @@ impl FileFormat {
         match self {
             Self::SpiceRaw => "SPICE results",
             Self::Vcd => "Value change dumps",
+            Self::Fst => "Fast signal traces",
         }
     }
 
@@ -58,6 +68,7 @@ impl FileFormat {
         match self {
             Self::SpiceRaw => &["raw"],
             Self::Vcd => &["vcd"],
+            Self::Fst => &["fst"],
         }
     }
 
@@ -84,7 +95,11 @@ impl FileFormat {
         if first.starts_with("Title:") || first.starts_with("Plotname:") {
             return Some(Self::SpiceRaw);
         }
-        looks_like_vcd(head.get(..read)?).then_some(Self::Vcd)
+        let head = head.get(..read)?;
+        if looks_like_fst(head) {
+            return Some(Self::Fst);
+        }
+        looks_like_vcd(head).then_some(Self::Vcd)
     }
 }
 
@@ -123,6 +138,14 @@ pub fn open_dataset(path: &Path, corner: Option<String>) -> Result<WaveformDatas
         }
         Some(FileFormat::Vcd) => {
             let mut dataset = parse_vcd_file(path).map_err(|source| OpenError::Vcd {
+                path: shown,
+                source,
+            })?;
+            label_plots(&mut dataset, corner);
+            Ok(dataset)
+        }
+        Some(FileFormat::Fst) => {
+            let mut dataset = parse_fst_file(path).map_err(|source| OpenError::Fst {
                 path: shown,
                 source,
             })?;

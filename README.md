@@ -1,8 +1,8 @@
 # FerroWave
 
 FerroWave is a pure-Rust waveform library and viewer for circuit simulation results, from the
-FerroEDA project. It reads SPICE `.raw` files (Binary and ASCII) and VCD value change dumps,
-plots them, measures them and exports SVG and PNG. FerroSchem uses it for its waveform viewer.
+FerroEDA project. It reads SPICE `.raw` files (Binary and ASCII), VCD value change dumps
+and FST files, plots them, measures them and exports SVG and PNG. FerroSchem uses it for its waveform viewer.
 
 License: **GPL-3.0-or-later** (see `LICENSE` and `NOTICE`).
 
@@ -13,10 +13,9 @@ License: **GPL-3.0-or-later** (see `LICENSE` and `NOTICE`).
 | `ferrowave` | The dataset model, trace expressions, measurements, spectrum, plot layout and the SVG and PNG renderer | nothing else in FerroWave, no UI |
 | `ferrowave-raw` | A bounded reader for SPICE `.raw` files, whole or streamed, with signal filtering and min-max downsampling that keeps narrow spikes | `ferrowave` |
 | `ferrowave-vcd` | A bounded reader for VCD files: scopes, logic variables of any width with their aliases as digital traces, and real variables as analogue signals | `ferrowave` |
+| `ferrowave-fst` | A bounded reader for FST files, the compressed binary form of the same data, giving the same traces as `ferrowave-vcd`; it holds a patched copy of the `fst-reader` crate (see `ATTRIBUTION.md`) | `ferrowave` |
 | `ferrowave-egui` | The interactive viewer widget for egui: plot, cursors, notes, menus, toolbar, signal browser, side panel, overview strip, analysis tabs and saved views | `ferrowave`, egui |
 | `ferrowave-app` (`apps/ferrowave`) | The standalone FerroWave app, program name `ferrowave` | all of the above, eframe, rfd |
-
-Planned next: an FST reader.
 
 ## The FerroWave app
 
@@ -72,7 +71,7 @@ cargo xtask layers
 cargo xtask ui-components
 cargo xtask headers
 cargo xtask brand-check
-cargo check --target wasm32-unknown-unknown -p ferrowave-egui -p ferrowave-raw -p ferrowave-vcd
+cargo check --target wasm32-unknown-unknown -p ferrowave-egui -p ferrowave-raw -p ferrowave-vcd -p ferrowave-fst
 ```
 
 GitHub runs the same checks on every push (`.github/workflows/check.yml`).

@@ -39,14 +39,22 @@
   is its real signals in a pane with up to 12 digital traces in lanes below. The app opens
   `.vcd` files, also by their first bytes, and `render` and `info` handle them. Fixtures in
   `fixtures/digital` come from Icarus Verilog. Tag `v0.3.0` waits for Loki and the merge.
-- Step 8 (FST) is on hold: `fst-reader` aborts the process on some damaged files (it sets
-  aside memory by sizes read from the file, and an abort cannot be caught) and stops with a
-  panic on others. The choice of a patched copy, an own reader or accepting the risk is Loki's.
+- Step 8 built (2026-12-13) on the same branch: the FST reader `ferrowave-fst`. Published
+  `fst-reader` 0.17.1 aborts the process on some damaged files (it sets aside memory by sizes
+  read from the file) and stops with a panic on others, including an environment attribute that
+  the reference writer emits. Loki chose a patched copy: it lives in
+  `crates/ferrowave-fst/src/fst`, recorded in ATTRIBUTION.md, with every size capped, every
+  panic an error and indexing refused by a lint. It fills the same `DumpBuilder` as the VCD
+  reader, so the same run read from VCD and FST gives equal traces, and it builds for a browser
+  too. Fixtures add three files from the reference FST writer (zlib, FastLZ, LZ4 in a gzip
+  wrapper), which give equal traces. Tests read every byte flip and thousands of random
+  damages of the four FST files with the panic guard off. The app opens `.fst` files, also by
+  their first bytes. Tag `v0.3.0` (VCD and FST) waits for Loki and the merge.
 
 ## Next (FerroSchem's `plan/ferrowave-split.md`)
 1. FerroSchem switches to the git dependency pinned to `v0.1.0` and drops its own copies (step 5).
 2. Tag `v0.2.0` for the app once Loki says so (step 6).
-3. VCD reader `ferrowave-vcd` (step 7, built) and FST reader `ferrowave-fst` (step 8, on hold).
+3. VCD reader `ferrowave-vcd` (step 7) and FST reader `ferrowave-fst` (step 8), both built.
 4. FerroSchem's `wave.load` uses all three readers (step 9).
 
 ## Not checked by hand

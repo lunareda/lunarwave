@@ -79,7 +79,7 @@ fn render_draws_real_files_as_svg_and_png() -> TestResult {
 }
 
 #[test]
-fn a_value_change_dump_opens_with_its_digital_traces_in_lanes() -> TestResult {
+fn value_change_dumps_and_fst_files_open_with_their_digital_traces_in_lanes() -> TestResult {
     let dir = scratch("vcd")?;
     // By its first bytes, whatever its name ends in.
     let vcd = dir.join("counter.dump");
@@ -103,6 +103,23 @@ fn a_value_change_dump_opens_with_its_digital_traces_in_lanes() -> TestResult {
     render(&[
         "render",
         &vcd.to_string_lossy(),
+        "-s",
+        "tb.dut.data",
+        "-o",
+        &svg.to_string_lossy(),
+    ])?;
+    assert!(std::fs::read_to_string(&svg)?.contains("tb.dut.data"));
+    // The FST file of the same run opens the same way, also by its first bytes.
+    let fst = dir.join("counter.trace");
+    std::fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/digital/counter.fst"),
+        &fst,
+    )?;
+    let info = describe(&fst).map_err(|e| e.to_string())?;
+    assert!(info.contains("tb.dut.count [4 bits"));
+    render(&[
+        "render",
+        &fst.to_string_lossy(),
         "-s",
         "tb.dut.data",
         "-o",

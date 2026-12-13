@@ -13,6 +13,7 @@ const CRATES: &[&str] = &[
     "ferrowave",
     "ferrowave-raw",
     "ferrowave-vcd",
+    "ferrowave-fst",
     "ferrowave-egui",
 ];
 /// UI crates that the libraries may not use.
