@@ -17,13 +17,30 @@
   FerroSchem's copies at `127d8f9`. The browser build links and renders the same SVG and CSV as
   the desktop build; it was not opened in a browser.
 - Tag `v0.1.0`: the first one FerroSchem will depend on, made on GitHub once Loki says so.
+- Step 6 built (2026-12-13), workspace version 0.2.0: the standalone app in `apps/ferrowave`
+  (package `ferrowave-app`, program `ferrowave`). Tabs, open by dialog, drop and command line,
+  recent files, overlay of another file, follow a file as it is rewritten (appends new samples
+  and keeps the view; a failed read keeps the last good data), saved views beside each file,
+  SVG, PNG and CSV export, six themes and text size, `ferrowave render` and `ferrowave info`.
+  The widget gained the pieces a host draws around the plot, all additive so v0.1.0 users
+  build unchanged: `WaveEvent` and `show_toolbar`, the signal browser grouped by hierarchy,
+  the side panel with its tabs, cursor readouts, the operating point table and the axis form.
+  Tested frame by frame without a screen on every real file; pictures of the main views come
+  from `cargo run -p ferrowave-app --example screenshots`. Not yet opened in a real window on
+  a desktop. Tag `v0.2.0` waits for Loki.
 
 ## Next (FerroSchem's `plan/ferrowave-split.md`)
 1. FerroSchem switches to the git dependency pinned to `v0.1.0` and drops its own copies (step 5).
-2. The standalone FerroWave app in `apps/ferrowave`: open a `.raw` file, view, measure, export
-   (step 6, tag `v0.2.0`). It brings `WaveEvent`, the list of actions a host performs.
+2. Tag `v0.2.0` for the app once Loki says so (step 6).
 3. VCD reader `ferrowave-vcd` (step 7) and FST reader `ferrowave-fst` (step 8).
 4. FerroSchem's `wave.load` uses all three readers (step 9).
 
 ## Not checked by hand
-The viewer after the move, in FerroSchem's desktop app and web build.
+The viewer after the move, in FerroSchem's desktop app and web build. The standalone app in a
+real window: native file dialogs, drag and drop, window title and saving settings on exit.
+
+## Later
+- The app in a browser (plan step 6 lists a web build as later).
+- "Open in FerroWave" from FerroSchem.
+- Legend entries of a sweep repeat the plot's name for every run; naming them by run would
+  read better.

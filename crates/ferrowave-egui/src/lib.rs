@@ -22,6 +22,7 @@ pub mod spec;
 pub mod state;
 
 pub use menus::chrome::{ControlSink, Placement, WaveChrome};
+pub use menus::toolbar::{ToolbarOptions, WaveEvent};
 pub use state::options::{BodeDisplayMode, WaveformSideTab, WaveformThemeChoice};
 pub use state::saved_view::WaveformView;
 pub use state::{WaveformPaneConfig, WaveformTraceConfig, WaveformUiState};

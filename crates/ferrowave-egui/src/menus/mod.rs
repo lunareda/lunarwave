@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Zone-aware right-click context menus for FerroWave panes, axes, and trace chips.
 
+pub mod axis_form;
 pub mod chrome;
 pub mod controls;
+pub mod toolbar;
 
 use egui::{Color32, CornerRadius, RichText, ScrollArea, Stroke, Vec2};
 use ferrowave::{

@@ -1,0 +1,29 @@
+[package]
+name = "ferrowave-app"
+description = "FerroWave, a standalone waveform viewer for circuit simulation results"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "ferrowave"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland", "persistence"] }
+egui.workspace = true
+ferrowave.workspace = true
+ferrowave-egui.workspace = true
+ferrowave-raw.workspace = true
+rfd = "0.15"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tiny-skia.workspace = true
+
+[lints]
+workspace = true

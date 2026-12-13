@@ -4,6 +4,10 @@
 
 pub mod drawer;
 pub mod export_csv;
+pub mod op_table;
+pub mod readouts;
+pub mod side_panel;
+pub mod signals;
 
 use ferrowave::{
     DigitalLevel, EdgeKind, MeasureKind, MeasureParams, MeasureUnit, Plot, SignalData, Spectrum,
