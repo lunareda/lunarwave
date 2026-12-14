@@ -510,6 +510,10 @@ pub fn show_pane_mode_menu(
                 state.ungroup_bus(pane_idx, trace_idx);
                 ui.close_menu();
             }
+            if ui.button(format!("Reverse Bit Order of {name}")).clicked() {
+                state.reverse_bus_bits(pane_idx, trace_idx);
+                ui.close_menu();
+            }
         }
     }
 }
@@ -540,6 +544,10 @@ pub fn show_ungroup_bus(
         .is_some_and(|t| !t.bus.is_empty());
     if is_bus && ui.button("Ungroup Bus").clicked() {
         state.ungroup_bus(pane_idx, trace_idx);
+        ui.close_menu();
+    }
+    if is_bus && ui.button("Reverse Bit Order").clicked() {
+        state.reverse_bus_bits(pane_idx, trace_idx);
         ui.close_menu();
     }
 }

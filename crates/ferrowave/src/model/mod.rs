@@ -424,8 +424,38 @@ impl WaveformDataset {
             ));
         }
         plot.validate()?;
+        let mut plot = plot;
+        self.number_repeated_run(&mut plot);
         self.plots.push(plot);
         Ok(())
+    }
+
+    /// A file can hold several runs of one analysis (a sweep written by a loop), each with the
+    /// same plot name and no corner, so every run would read the same in pickers and legends.
+    /// Number them: the first such run becomes `name (run 1)`, the next `name (run 2)`, and so on.
+    /// Runs with a corner or a sweep label already read apart and are left alone.
+    fn number_repeated_run(&mut self, plot: &mut Plot) {
+        if plot.corner.is_some() || plot.plot_name.trim().is_empty() {
+            return;
+        }
+        let base = run_base_name(&plot.plot_name).to_owned();
+        let same: Vec<usize> = self
+            .plots
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.corner.is_none() && run_base_name(&p.plot_name) == base)
+            .map(|(i, _)| i)
+            .collect();
+        if same.is_empty() {
+            return;
+        }
+        if let [only] = same.as_slice()
+            && let Some(first) = self.plots.get_mut(*only)
+            && first.plot_name == base
+        {
+            first.plot_name = format!("{base} (run 1)");
+        }
+        plot.plot_name = format!("{base} (run {})", same.len() + 1);
     }
 
     /// Borrow a plot by index.
@@ -479,4 +509,12 @@ impl WaveformDataset {
         }
         Ok(())
     }
+}
+
+/// `name` without a ` (run N)` suffix added by [`WaveformDataset::push_plot`].
+fn run_base_name(name: &str) -> &str {
+    name.strip_suffix(')')
+        .and_then(|rest| rest.rsplit_once(" (run "))
+        .filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(name, |(base, _)| base)
 }

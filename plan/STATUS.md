@@ -52,6 +52,13 @@
   their first bytes.
 - Steps 7 and 8 merged into `main` (2026-12-13, merge commit `4fde551`, Loki's yes) and tagged
   `v0.3.0` there by Loki. FerroSchem uses both readers from that tag (its step 9).
+- Three viewer fixes (2026-12-14, branch `fix/release-bugs`, workspace version 0.3.1, not merged;
+  ask Loki first): copying an AC plot as CSV gave nothing, and now writes magnitude in dB and
+  phase in degrees per trace (the copy entry is greyed out when no trace is visible); runs of one
+  analysis in one file, which shared a plot name, are numbered `(run 1)`, `(run 2)` as they are
+  added to a dataset; grouping lanes into a bus orders the bits by the index in their names
+  (`d[3]`, `d3`, `d_3`, `v(d3)`, highest first, bus named `d[3:0]`) and keeps the order on screen
+  for other names, with "Reverse Bit Order" in the menu. FerroSchem takes them as tag `v0.3.1`.
 
 ## Next (FerroSchem's `plan/ferrowave-split.md`)
 Every step of the split is built: FerroSchem's step 9 (its `wave.load` command on tag `v0.3.0`)
@@ -65,5 +72,3 @@ real window: native file dialogs, drag and drop, window title and saving setting
 ## Later
 - The app in a browser (plan step 6 lists a web build as later).
 - "Open in FerroWave" from FerroSchem.
-- Legend entries of a sweep repeat the plot's name for every run; naming them by run would
-  read better.
