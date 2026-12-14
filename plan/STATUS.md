@@ -59,6 +59,25 @@
   added to a dataset; grouping lanes into a bus orders the bits by the index in their names
   (`d[3]`, `d3`, `d_3`, `v(d3)`, highest first, bus named `d[3:0]`) and keeps the order on screen
   for other names, with "Reverse Bit Order" in the menu. FerroSchem takes them as tag `v0.3.1`.
+- Accessibility and waveform ergonomics pass (2026-12-14, workspace version 0.4.0, tagged
+  `v0.4.0`):
+  - **Phase 1 (Unified Undo/Redo & Drag-and-Drop):** `state/history.rs` (`ViewHistory` with
+    64-step snapshots and 0.45 s gesture coalescing across traces, panes, zoom, pan, axes,
+    cursors, measurements, and notes), `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` and `Edit -> Undo /
+    Redo`, legend chip and logic lane label drag-and-drop between/within panes or into gaps for
+    new panes (modifier copy), drag from the signal browser, and text-scaled legend chip hit
+    rectangles (`paint/mod.rs`).
+  - **Phase 2 (Keyboard Navigation & Pane Manipulation):** plot focus tracking with accent ring,
+    keyboard zoom/pan/pane/trace/cursor navigation (`+`/`-`, `[`/`]`, `1`..`9`, `G`, `L`, `H`,
+    `Z` zoom-to-cursors, `Up`/`Down`, `Alt+Up`/`Alt+Down`, `/`, `?`), weighted `height_weight`
+    pane resizing by divider drag or header drag-to-reorder, overview strip edge handles, Signal
+    Browser keyboard selection, expression autocomplete chips, and `menus/shortcuts_help.rs`.
+  - **Phase 3 (Core Accessibility):** `HighContrastLight`, `ColorblindDark`, and `ColorblindLight`
+    palettes with WCAG AA contrast helpers (`PlotColor::contrast_ratio` / `contrasting_text`),
+    automatic line-style cycling (`auto_line_styles`), `thick_traces`, `large_targets`, `X`/`Z`
+    digital lane patterns and inline badges across egui/SVG/PNG, accessible canvas summary via
+    `WidgetInfo`, and AccessKit support enabled on desktop (`ferrowave-app` and
+    `ferroschem-desktop`).
 
 ## Next (FerroSchem's `plan/ferrowave-split.md`)
 Every step of the split is built: FerroSchem's step 9 (its `wave.load` command on tag `v0.3.0`)

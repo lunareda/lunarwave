@@ -40,6 +40,10 @@ const fn default_true() -> bool {
     true
 }
 
+const fn default_weight() -> f32 {
+    1.0
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SavedPane {
     #[serde(default)]
@@ -48,6 +52,8 @@ pub struct SavedPane {
     pub traces: Vec<SavedTrace>,
     #[serde(default)]
     pub mode: PaneMode,
+    #[serde(default = "default_weight")]
+    pub height_weight: f32,
 }
 
 /// One design's view. Every field reads on its own, so a damaged part costs only that part.
@@ -58,6 +64,12 @@ pub struct WaveformView {
     pub show_grid: bool,
     pub show_minor_grid: bool,
     pub show_legend: bool,
+    #[serde(default)]
+    pub auto_line_styles: bool,
+    #[serde(default)]
+    pub thick_traces: bool,
+    #[serde(default)]
+    pub large_targets: bool,
     pub measurements: Vec<MeasureRow>,
     pub notes: Vec<PlotNote>,
     pub spectrum: Option<SpectrumSettings>,
@@ -106,12 +118,16 @@ impl WaveformView {
                         })
                         .collect(),
                     mode: p.mode.clone(),
+                    height_weight: p.height_weight,
                 })
                 .collect(),
             cursors: wf.cursors_enabled.then_some((wf.cursor_a, wf.cursor_b)),
             show_grid: wf.show_grid,
             show_minor_grid: wf.show_minor_grid,
             show_legend: wf.show_legend,
+            auto_line_styles: wf.auto_line_styles,
+            thick_traces: wf.thick_traces,
+            large_targets: wf.large_targets,
             measurements: wf.analysis.measurements.clone(),
             notes: wf.analysis.notes.clone(),
             spectrum: Some(wf.analysis.spectrum.clone()),
@@ -139,6 +155,9 @@ impl WaveformView {
             show_grid: flag("show_grid", true),
             show_minor_grid: flag("show_minor_grid", false),
             show_legend: flag("show_legend", true),
+            auto_line_styles: flag("auto_line_styles", false),
+            thick_traces: flag("thick_traces", false),
+            large_targets: flag("large_targets", false),
             measurements: list(obj.get("measurements")),
             notes: list(obj.get("notes")),
             spectrum: obj
@@ -192,6 +211,11 @@ impl WaveformView {
                         title: p.title.clone(),
                         traces,
                         mode: p.mode.clone(),
+                        height_weight: if p.height_weight.is_finite() {
+                            p.height_weight.clamp(0.2, 8.0)
+                        } else {
+                            1.0
+                        },
                         ..WaveformPaneConfig::default()
                     };
                     pane.split_buses_outside_lanes();
@@ -211,6 +235,9 @@ impl WaveformView {
         wf.show_grid = self.show_grid;
         wf.show_minor_grid = self.show_minor_grid;
         wf.show_legend = self.show_legend;
+        wf.auto_line_styles = self.auto_line_styles;
+        wf.thick_traces = self.thick_traces;
+        wf.large_targets = self.large_targets;
         wf.analysis.measurements.clone_from(&self.measurements);
         wf.analysis.rows_generation = wf.analysis.rows_generation.wrapping_add(1);
         wf.analysis.notes.clone_from(&self.notes);

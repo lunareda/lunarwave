@@ -6,8 +6,11 @@ use ferrowave::WaveformDataset;
 use ferrowave_egui::analysis::op_table::show_op_table;
 use ferrowave_egui::analysis::readouts::show_cursor_readout;
 use ferrowave_egui::analysis::side_panel::show_side_panel;
-use ferrowave_egui::menus::axis_form::{axis_form_title, finish_axis_form, show_axis_form};
+use ferrowave_egui::menus::axis_form::{
+    axis_form_title, finish_axis_form, show_axis_form_with_signals,
+};
 use ferrowave_egui::menus::chrome::NoControls;
+use ferrowave_egui::menus::shortcuts_help::show_shortcuts_help_contents;
 use ferrowave_egui::menus::toolbar::show_toolbar;
 use ferrowave_egui::paint::overview::show_overview_strip;
 use ferrowave_egui::paint::paint_waveform_canvas;
@@ -90,6 +93,7 @@ fn show_document(
         );
     }
     show_axis_dialog(ui.ctx(), wf, dataset, chrome);
+    show_shortcuts_dialog(ui.ctx(), wf, chrome);
     events
 }
 
@@ -223,7 +227,7 @@ pub fn switch_plot(wf: &mut WaveformUiState, dataset: &WaveformDataset, idx: usi
         wf.overlay_plot_indices.clear();
     }
     wf.x_range = None;
-    wf.zoom_history.clear();
+    wf.clear_history();
     wf.reset_cursors_to_plot(plot);
 }
 
@@ -240,6 +244,13 @@ fn show_axis_dialog(
     let Some(plot) = dataset.plots.get(wf.active_plot_idx) else {
         return;
     };
+    let signals: Vec<&str> = plot
+        .signals
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != plot.x_index)
+        .map(|(_, s)| s.name.as_str())
+        .collect();
     let enter = ctx.input(|i| i.key_pressed(Key::Enter));
     let mut keep = true;
     egui::Window::new(axis_form_title(dlg.kind))
@@ -248,14 +259,39 @@ fn show_axis_dialog(
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .show(ctx, |ui| {
-            if let Some(outcome) =
-                show_axis_form(ui, &mut dlg, chrome, &mut NoControls, enter, 320.0)
-            {
+            if let Some(outcome) = show_axis_form_with_signals(
+                ui,
+                &mut dlg,
+                chrome,
+                &mut NoControls,
+                enter,
+                320.0,
+                &signals,
+            ) {
                 keep = finish_axis_form(wf, plot, &mut dlg, outcome);
             }
         });
     if keep && wf.axis_dialog.is_none() {
         wf.axis_dialog = Some(dlg);
+    }
+}
+
+fn show_shortcuts_dialog(ctx: &egui::Context, wf: &mut WaveformUiState, chrome: &WaveChrome) {
+    if !wf.extras.show_shortcuts_help {
+        return;
+    }
+    let mut open = true;
+    egui::Window::new("Waveform Shortcuts & Gestures")
+        .id(egui::Id::new("ferrowave.shortcuts_help"))
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            show_shortcuts_help_contents(ui, chrome);
+        });
+    if !open || ctx.input(|i| i.key_pressed(Key::Escape)) {
+        wf.extras.show_shortcuts_help = false;
     }
 }
 

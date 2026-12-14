@@ -83,7 +83,8 @@ pub fn build_active_plot_spec_with_map(
             }
             continue;
         }
-        if let Some((ps, trace_indices)) = special_pane_spec(pane) {
+        if let Some((mut ps, trace_indices)) = special_pane_spec(pane) {
+            ps.height_weight = pane.height_weight;
             pane_specs.push(ps);
             mappings.push(PaneMapping {
                 ui_pane_idx,
@@ -143,10 +144,13 @@ pub fn build_active_plot_spec_with_map(
                 };
                 let line_style = if multi_corner && !use_color_per_corner && swept.is_none() {
                     CORNER_LINE_STYLES[corner_ord % CORNER_LINE_STYLES.len()]
+                } else if state.auto_line_styles && tr.line_style == LineStyle::Solid {
+                    CORNER_LINE_STYLES[trace_idx % CORNER_LINE_STYLES.len()]
                 } else {
                     tr.line_style
                 };
-                let line_width = tr.line_width + swept.as_ref().map_or(0.0, |s| s.2);
+                let thick_boost = if state.thick_traces { 0.9 } else { 0.0 };
+                let line_width = tr.line_width + thick_boost + swept.as_ref().map_or(0.0, |s| s.2);
                 let plot_index = multi_corner.then_some(p_idx);
 
                 if sig.data.is_complex() {
@@ -193,6 +197,7 @@ pub fn build_active_plot_spec_with_map(
             ps.y_range = pane.y_range;
             ps.y_scale = pane.y_scale;
             ps.y_tick_step = pane.y_tick_step;
+            ps.height_weight = pane.height_weight;
             pane_specs.push(ps);
             mappings.push(PaneMapping {
                 ui_pane_idx,
@@ -215,6 +220,7 @@ pub fn build_active_plot_spec_with_map(
             ps.y_range = pane.y_range;
             ps.y_scale = pane.y_scale;
             ps.y_tick_step = pane.y_tick_step;
+            ps.height_weight = pane.height_weight;
             pane_specs.push(ps);
             mappings.push(PaneMapping {
                 ui_pane_idx,
@@ -263,6 +269,7 @@ pub fn build_active_plot_spec_with_map(
                 ps.right_y_range = pane.right_y_range;
                 ps.right_y_tick_step = pane.right_y_tick_step;
                 ps.right_y_unit_override = Some("deg".to_owned());
+                ps.height_weight = pane.height_weight;
                 pane_specs.push(ps);
                 mappings.push(PaneMapping {
                     ui_pane_idx,
@@ -304,6 +311,7 @@ pub fn build_active_plot_spec_with_map(
                 mag_pane.y_range = pane.y_range;
                 mag_pane.y_tick_step = pane.y_tick_step;
                 mag_pane.y_unit_override = Some("dB".to_owned());
+                mag_pane.height_weight = (pane.height_weight * 0.5).max(0.2);
                 pane_specs.push(mag_pane);
                 mappings.push(PaneMapping {
                     ui_pane_idx,
@@ -318,6 +326,7 @@ pub fn build_active_plot_spec_with_map(
                 ph_pane.y_range = pane.right_y_range;
                 ph_pane.y_tick_step = pane.right_y_tick_step;
                 ph_pane.y_unit_override = Some("deg".to_owned());
+                ph_pane.height_weight = (pane.height_weight * 0.5).max(0.2);
                 pane_specs.push(ph_pane);
                 mappings.push(PaneMapping {
                     ui_pane_idx,
@@ -369,6 +378,7 @@ pub fn build_active_plot_spec_with_map(
                     pane.y_tick_step
                 };
                 ps.y_unit_override = Some(if is_phase { "deg" } else { "dB" }.to_owned());
+                ps.height_weight = pane.height_weight;
                 pane_specs.push(ps);
                 mappings.push(PaneMapping {
                     ui_pane_idx,

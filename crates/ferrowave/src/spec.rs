@@ -39,6 +39,41 @@ impl PlotColor {
     pub fn to_hex_rgb(self) -> String {
         format!("#{:02X}{:02X}{:02X}", self.r, self.g, self.b)
     }
+
+    /// WCAG 2.1 relative luminance in `[0.0, 1.0]` assuming sRGB components.
+    #[must_use]
+    pub fn relative_luminance(self) -> f32 {
+        fn channel(v: u8) -> f32 {
+            let c = f32::from(v) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        }
+        0.2126 * channel(self.r) + 0.7152 * channel(self.g) + 0.0722 * channel(self.b)
+    }
+
+    /// WCAG 2.1 contrast ratio against `other`, in `[1.0, 21.0]`.
+    #[must_use]
+    pub fn contrast_ratio(self, other: Self) -> f32 {
+        let l1 = self.relative_luminance();
+        let l2 = other.relative_luminance();
+        let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    /// Choose high-contrast dark or light ink for text rendered on top of `self`.
+    #[must_use]
+    pub fn contrasting_text(self) -> Self {
+        let dark = Self::rgb(12, 14, 20);
+        let light = Self::rgb(250, 252, 255);
+        if self.contrast_ratio(dark) >= self.contrast_ratio(light) {
+            dark
+        } else {
+            light
+        }
+    }
 }
 
 /// Axis-aligned rectangle in screen pixels (`+y` down).
@@ -78,6 +113,9 @@ pub enum PlotTheme {
     #[default]
     Dark,
     HighContrastDark,
+    HighContrastLight,
+    ColorblindDark,
+    ColorblindLight,
     Light,
     Paper,
     /// Warm dark, to sit inside the warm dark app theme.
@@ -149,6 +187,74 @@ impl PlotTheme {
                     PlotColor::rgb(255, 224, 102), // bright gold
                     PlotColor::rgb(116, 192, 252), // bright sky
                     PlotColor::rgb(247, 131, 172), // bright rose
+                ],
+            },
+            Self::HighContrastLight => ThemePalette {
+                background: PlotColor::rgb(255, 255, 255),
+                plot_bg: PlotColor::rgb(255, 255, 255),
+                border: PlotColor::rgb(20, 24, 32),
+                grid: PlotColor::rgba(90, 98, 112, 130),
+                grid_minor: PlotColor::rgba(120, 128, 142, 65),
+                axis: PlotColor::rgb(16, 20, 28),
+                text: PlotColor::rgb(8, 10, 14),
+                text_muted: PlotColor::rgb(62, 68, 80),
+                cursor_a: PlotColor::rgb(180, 72, 0),
+                cursor_b: PlotColor::rgb(0, 92, 178),
+                trace_colors: [
+                    PlotColor::rgb(0, 82, 176),   // deep blue
+                    PlotColor::rgb(186, 56, 0),   // burnt vermilion
+                    PlotColor::rgb(0, 116, 72),   // forest teal
+                    PlotColor::rgb(184, 18, 42),  // crimson
+                    PlotColor::rgb(122, 34, 152), // plum
+                    PlotColor::rgb(138, 92, 0),   // dark ochre
+                    PlotColor::rgb(0, 112, 138),  // deep cyan
+                    PlotColor::rgb(154, 28, 96),  // magenta
+                ],
+            },
+            Self::ColorblindDark => ThemePalette {
+                background: PlotColor::rgb(18, 22, 30),
+                plot_bg: PlotColor::rgb(24, 29, 39),
+                border: PlotColor::rgb(74, 84, 104),
+                grid: PlotColor::rgba(108, 120, 146, 76),
+                grid_minor: PlotColor::rgba(86, 98, 122, 38),
+                axis: PlotColor::rgb(156, 168, 192),
+                text: PlotColor::rgb(240, 244, 250),
+                text_muted: PlotColor::rgb(172, 184, 204),
+                cursor_a: PlotColor::rgb(240, 228, 66),
+                cursor_b: PlotColor::rgb(86, 180, 233),
+                // Okabe-Ito colorblind-safe palette tuned for dark backgrounds.
+                trace_colors: [
+                    PlotColor::rgb(86, 180, 233),  // sky blue
+                    PlotColor::rgb(230, 159, 0),   // orange
+                    PlotColor::rgb(0, 158, 115),   // bluish green
+                    PlotColor::rgb(240, 228, 66),  // yellow
+                    PlotColor::rgb(235, 114, 40),  // vermilion
+                    PlotColor::rgb(204, 121, 167), // reddish purple
+                    PlotColor::rgb(102, 163, 255), // light blue
+                    PlotColor::rgb(230, 234, 242), // near-white
+                ],
+            },
+            Self::ColorblindLight => ThemePalette {
+                background: PlotColor::rgb(246, 248, 252),
+                plot_bg: PlotColor::rgb(255, 255, 255),
+                border: PlotColor::rgb(164, 174, 190),
+                grid: PlotColor::rgba(140, 154, 174, 85),
+                grid_minor: PlotColor::rgba(160, 174, 192, 42),
+                axis: PlotColor::rgb(72, 84, 102),
+                text: PlotColor::rgb(18, 24, 34),
+                text_muted: PlotColor::rgb(78, 88, 106),
+                cursor_a: PlotColor::rgb(213, 94, 0),
+                cursor_b: PlotColor::rgb(0, 114, 178),
+                // Okabe-Ito colorblind-safe palette tuned for light backgrounds.
+                trace_colors: [
+                    PlotColor::rgb(0, 114, 178),  // blue
+                    PlotColor::rgb(213, 94, 0),   // vermilion
+                    PlotColor::rgb(0, 138, 99),   // bluish green
+                    PlotColor::rgb(168, 72, 128), // reddish purple
+                    PlotColor::rgb(176, 118, 0),  // amber
+                    PlotColor::rgb(0, 128, 184),  // sky blue
+                    PlotColor::rgb(122, 112, 0),  // olive gold
+                    PlotColor::rgb(42, 46, 54),   // charcoal
                 ],
             },
             Self::Light => ThemePalette {
@@ -252,6 +358,10 @@ const fn default_line_width() -> f32 {
 
 const fn default_true() -> bool {
     true
+}
+
+const fn default_height_weight() -> f32 {
+    1.0
 }
 
 /// Stroke dash pattern for a plotted trace.
@@ -421,6 +531,8 @@ pub struct PaneSpec {
     pub right_y_unit_override: Option<String>,
     #[serde(default)]
     pub mode: PaneMode,
+    #[serde(default = "default_height_weight")]
+    pub height_weight: f32,
 }
 
 impl PaneSpec {
@@ -439,6 +551,7 @@ impl PaneSpec {
             right_y_tick_step: None,
             right_y_unit_override: None,
             mode: PaneMode::Analog,
+            height_weight: default_height_weight(),
         }
     }
 
@@ -469,6 +582,7 @@ impl PaneSpec {
             right_y_tick_step: None,
             right_y_unit_override: Some("deg".to_owned()),
             mode: PaneMode::Analog,
+            height_weight: default_height_weight(),
         }
     }
 }

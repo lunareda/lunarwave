@@ -61,38 +61,83 @@ pub(crate) fn write_svg_pane_extras(svg: &mut String, layout: &PlotLayout, pane:
                 );
             }
             previous = row;
-            let path = match seg.level {
-                LaneLevel::High => format!("M{:.2} {high:.2} H{:.2}", seg.x0, seg.x1),
-                LaneLevel::Low => format!("M{:.2} {low:.2} H{:.2}", seg.x0, seg.x1),
-                LaneLevel::Unknown | LaneLevel::HighZ => {
-                    format!("M{:.2} {mid:.2} H{:.2}", seg.x0, seg.x1)
+            match seg.level {
+                LaneLevel::High => {
+                    let path = format!("M{:.2} {high:.2} H{:.2}", seg.x0, seg.x1);
+                    let _ = writeln!(
+                        svg,
+                        r#"  <path d="{path}" fill="none" stroke="{color}" stroke-width="1.2" />"#
+                    );
                 }
-                LaneLevel::Value | LaneLevel::Busy => format!(
-                    "M{x0:.2} {mid:.2} L{a:.2} {high:.2} H{b:.2} L{x1:.2} {mid:.2} L{b:.2} {low:.2} H{a:.2} Z",
-                    x0 = seg.x0,
-                    x1 = seg.x1,
-                    a = (seg.x0 + 2.0).min(seg.x1),
-                    b = (seg.x1 - 2.0).max(seg.x0),
-                ),
-            };
-            let fill = if seg.level == LaneLevel::Busy {
-                color.clone()
-            } else {
-                "none".to_owned()
-            };
-            let _ = writeln!(
-                svg,
-                r#"  <path d="{path}" fill="{fill}" fill-opacity="0.35" stroke="{color}" stroke-width="1.2" />"#
-            );
-            if seg.level == LaneLevel::Value && seg.x1 - seg.x0 > 6.0 * seg.text.len() as f32 + 6.0
-            {
-                let _ = writeln!(
-                    svg,
-                    r#"  <text x="{:.2}" y="{:.2}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="{color}">{}</text>"#,
-                    (seg.x0 + seg.x1) * 0.5,
-                    mid + 3.5,
-                    xml_escape(&seg.text)
-                );
+                LaneLevel::Low => {
+                    let path = format!("M{:.2} {low:.2} H{:.2}", seg.x0, seg.x1);
+                    let _ = writeln!(
+                        svg,
+                        r#"  <path d="{path}" fill="none" stroke="{color}" stroke-width="1.2" />"#
+                    );
+                }
+                LaneLevel::Unknown => {
+                    let path = format!(
+                        "M{:.2} {high:.2} H{:.2} V{low:.2} H{:.2} Z",
+                        seg.x0, seg.x1, seg.x0
+                    );
+                    let _ = writeln!(
+                        svg,
+                        r#"  <path d="{path}" fill="{color}" fill-opacity="0.22" stroke="{color}" stroke-width="1.1" stroke-dasharray="3 2" />"#
+                    );
+                    if seg.x1 - seg.x0 > 12.0 {
+                        let _ = writeln!(
+                            svg,
+                            r#"  <text x="{:.2}" y="{:.2}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="{color}">X</text>"#,
+                            (seg.x0 + seg.x1) * 0.5,
+                            mid + 3.5,
+                        );
+                    }
+                }
+                LaneLevel::HighZ => {
+                    let path = format!("M{:.2} {mid:.2} H{:.2}", seg.x0, seg.x1);
+                    let _ = writeln!(
+                        svg,
+                        r#"  <path d="{path}" fill="none" stroke="{color}" stroke-width="1.2" stroke-dasharray="4 3" />"#
+                    );
+                    if seg.x1 - seg.x0 > 12.0 {
+                        let _ = writeln!(
+                            svg,
+                            r#"  <text x="{:.2}" y="{:.2}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="{color}">Z</text>"#,
+                            (seg.x0 + seg.x1) * 0.5,
+                            mid + 3.5,
+                        );
+                    }
+                }
+                LaneLevel::Value | LaneLevel::Busy => {
+                    let path = format!(
+                        "M{x0:.2} {mid:.2} L{a:.2} {high:.2} H{b:.2} L{x1:.2} {mid:.2} L{b:.2} {low:.2} H{a:.2} Z",
+                        x0 = seg.x0,
+                        x1 = seg.x1,
+                        a = (seg.x0 + 2.0).min(seg.x1),
+                        b = (seg.x1 - 2.0).max(seg.x0),
+                    );
+                    let fill = if seg.level == LaneLevel::Busy {
+                        color.clone()
+                    } else {
+                        "none".to_owned()
+                    };
+                    let _ = writeln!(
+                        svg,
+                        r#"  <path d="{path}" fill="{fill}" fill-opacity="0.35" stroke="{color}" stroke-width="1.2" />"#
+                    );
+                    if seg.level == LaneLevel::Value
+                        && seg.x1 - seg.x0 > 6.0 * seg.text.len() as f32 + 6.0
+                    {
+                        let _ = writeln!(
+                            svg,
+                            r#"  <text x="{:.2}" y="{:.2}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="{color}">{}</text>"#,
+                            (seg.x0 + seg.x1) * 0.5,
+                            mid + 3.5,
+                            xml_escape(&seg.text)
+                        );
+                    }
+                }
             }
         }
     }
@@ -139,6 +184,11 @@ pub(crate) fn render_png_pane_extras(pixmap: &mut Pixmap, layout: &PlotLayout, p
         width: 1.2,
         ..Stroke::default()
     };
+    let dashed = Stroke {
+        width: 1.2,
+        dash: StrokeDash::new(vec![4.0, 3.0], 0.0),
+        ..Stroke::default()
+    };
     for lane in &pane.lanes {
         let (high, low, mid) = lane_rows(lane);
         let label_w = crate::render::stroke_text::measure_text_width(&lane.label, 9.0);
@@ -152,7 +202,8 @@ pub(crate) fn render_png_pane_extras(pixmap: &mut Pixmap, layout: &PlotLayout, p
         );
         let mut previous: Option<f32> = None;
         for seg in &lane.segments {
-            let paint = make_paint(level_color(seg.level, lane.color, layout));
+            let seg_color = level_color(seg.level, lane.color, layout);
+            let paint = make_paint(seg_color);
             let row = single_row(seg.level, high, low, mid);
             if let (Some(prev), Some(now)) = (previous, row)
                 && (prev - now).abs() > 0.5
@@ -163,8 +214,43 @@ pub(crate) fn render_png_pane_extras(pixmap: &mut Pixmap, layout: &PlotLayout, p
             match seg.level {
                 LaneLevel::High => stroke_line(pixmap, seg.x0, high, seg.x1, high, &paint, &line),
                 LaneLevel::Low => stroke_line(pixmap, seg.x0, low, seg.x1, low, &paint, &line),
-                LaneLevel::Unknown | LaneLevel::HighZ => {
-                    stroke_line(pixmap, seg.x0, mid, seg.x1, mid, &paint, &line);
+                LaneLevel::Unknown => {
+                    stroke_line(pixmap, seg.x0, high, seg.x1, high, &paint, &line);
+                    stroke_line(pixmap, seg.x0, low, seg.x1, low, &paint, &line);
+                    let steps =
+                        ((seg.x1 - seg.x0).max(0.0) / 6.0).floor().clamp(0.0, 180.0) as usize;
+                    for s in 0..=steps {
+                        let hx = seg.x0 + s as f32 * 6.0;
+                        let hx2 = (hx + 5.0).min(seg.x1);
+                        if hx2 > hx + 0.5 {
+                            stroke_line(pixmap, hx, low, hx2, high, &paint, &line);
+                        }
+                    }
+                    if seg.x1 - seg.x0 > 12.0 {
+                        let tw = crate::render::stroke_text::measure_text_width("X", 9.0);
+                        draw_stroke_text(
+                            pixmap,
+                            "X",
+                            (seg.x0 + seg.x1 - tw) * 0.5,
+                            mid + 3.5,
+                            9.0,
+                            seg_color,
+                        );
+                    }
+                }
+                LaneLevel::HighZ => {
+                    stroke_line(pixmap, seg.x0, mid, seg.x1, mid, &paint, &dashed);
+                    if seg.x1 - seg.x0 > 12.0 {
+                        let tw = crate::render::stroke_text::measure_text_width("Z", 9.0);
+                        draw_stroke_text(
+                            pixmap,
+                            "Z",
+                            (seg.x0 + seg.x1 - tw) * 0.5,
+                            mid + 3.5,
+                            9.0,
+                            seg_color,
+                        );
+                    }
                 }
                 LaneLevel::Value | LaneLevel::Busy => {
                     stroke_line(pixmap, seg.x0, high, seg.x1, high, &paint, &line);
@@ -184,7 +270,7 @@ pub(crate) fn render_png_pane_extras(pixmap: &mut Pixmap, layout: &PlotLayout, p
                             (seg.x0 + seg.x1 - text_w) * 0.5,
                             mid + 3.5,
                             9.0,
-                            level_color(seg.level, lane.color, layout),
+                            seg_color,
                         );
                     }
                 }
@@ -204,11 +290,6 @@ pub(crate) fn render_png_pane_extras(pixmap: &mut Pixmap, layout: &PlotLayout, p
             );
         }
     }
-    let dashed = Stroke {
-        width: 1.2,
-        dash: StrokeDash::new(vec![4.0, 3.0], 0.0),
-        ..Stroke::default()
-    };
     for cursor in &pane.y_cursors {
         let paint = make_paint(cursor.color);
         stroke_line(

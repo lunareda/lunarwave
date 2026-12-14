@@ -255,7 +255,7 @@ fn build_layout_inner<'a>(
     // With the labels inside, only a thin edge and a strip for the title and
     // the cursor tags are kept.
     let (pad_left, pad_right, pad_top, pad_bottom) = if spec.labels_inside {
-        (2.0_f32, 2.0_f32, 22.0_f32, 2.0_f32)
+        (2.0_f32, 2.0_f32, 42.0_f32, 2.0_f32)
     } else {
         (
             74.0_f32,
@@ -269,7 +269,19 @@ fn build_layout_inner<'a>(
     let total_w = (spec.width as f32 - pad_left - pad_right).max(24.0);
     let total_h = (spec.height as f32 - pad_top - pad_bottom).max(24.0);
     let n_panes = spec.panes.len() as f32;
-    let pane_h = ((total_h - pane_gap * (n_panes - 1.0)).max(24.0)) / n_panes;
+    let avail_h = (total_h - pane_gap * (n_panes - 1.0)).max(24.0);
+    let pane_weights: Vec<f32> = spec
+        .panes
+        .iter()
+        .map(|p| {
+            if p.height_weight.is_finite() {
+                p.height_weight.clamp(0.2, 8.0)
+            } else {
+                1.0
+            }
+        })
+        .collect();
+    let total_weight: f32 = pane_weights.iter().sum::<f32>().max(0.2);
 
     let x_target = ((total_w / 85.0).round() as usize).clamp(3, 14);
     let x_tick_set = match x_scale {
@@ -302,14 +314,17 @@ fn build_layout_inner<'a>(
         .collect();
 
     let mut panes = Vec::with_capacity(spec.panes.len());
+    let mut pane_y = pad_top;
     for (pane_idx, pane_spec) in spec.panes.iter().enumerate() {
-        let pane_y = pad_top + (pane_idx as f32) * (pane_h + pane_gap);
+        let weight = pane_weights.get(pane_idx).copied().unwrap_or(1.0);
+        let pane_h = avail_h * (weight / total_weight);
         let rect = PlotRect {
             x: pad_left,
             y: pane_y,
             w: total_w,
             h: pane_h,
         };
+        pane_y += pane_h + pane_gap;
         let pane = build_pane(
             &plot_cache,
             primary_plot_index,

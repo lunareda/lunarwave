@@ -10,6 +10,9 @@ pub enum WaveformThemeChoice {
     #[default]
     MatchApp,
     HighContrastDark,
+    HighContrastLight,
+    ColorblindDark,
+    ColorblindLight,
     Dark,
     Light,
     Paper,
@@ -20,10 +23,13 @@ pub enum WaveformThemeChoice {
 impl WaveformThemeChoice {
     /// All selectable waveform theme choices.
     #[must_use]
-    pub const fn all() -> [Self; 7] {
+    pub const fn all() -> [Self; 10] {
         [
             Self::MatchApp,
             Self::HighContrastDark,
+            Self::HighContrastLight,
+            Self::ColorblindDark,
+            Self::ColorblindLight,
             Self::Dark,
             Self::Warm,
             Self::Light,
@@ -38,6 +44,9 @@ impl WaveformThemeChoice {
         match self {
             Self::MatchApp => "Match App",
             Self::HighContrastDark => "High-Contrast Dark",
+            Self::HighContrastLight => "High-Contrast Light",
+            Self::ColorblindDark => "Colorblind Dark",
+            Self::ColorblindLight => "Colorblind Light",
             Self::Dark => "Ferro Dark",
             Self::Light => "Light",
             Self::Paper => "Paper",
@@ -52,6 +61,9 @@ impl WaveformThemeChoice {
         match self {
             Self::MatchApp => "match_app",
             Self::HighContrastDark => "high_contrast_dark",
+            Self::HighContrastLight => "high_contrast_light",
+            Self::ColorblindDark => "colorblind_dark",
+            Self::ColorblindLight => "colorblind_light",
             Self::Dark => "dark",
             Self::Light => "light",
             Self::Paper => "paper",
@@ -67,6 +79,9 @@ impl WaveformThemeChoice {
         match self {
             Self::MatchApp => match_app,
             Self::HighContrastDark => PlotTheme::HighContrastDark,
+            Self::HighContrastLight => PlotTheme::HighContrastLight,
+            Self::ColorblindDark => PlotTheme::ColorblindDark,
+            Self::ColorblindLight => PlotTheme::ColorblindLight,
             Self::Dark => PlotTheme::Dark,
             Self::Light => PlotTheme::Light,
             Self::Paper => PlotTheme::Paper,

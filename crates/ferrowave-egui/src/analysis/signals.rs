@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The signal browser: every signal of the active plot, grouped by its place in the circuit
-//! hierarchy, with a filter. A click shows or hides a signal; `+` puts it in a pane of its own.
+//! hierarchy, with a filter and keyboard navigation. A click shows or hides a signal; `+` puts
+//! it in a pane of its own.
 
 use std::collections::BTreeMap;
 
-use egui::{RichText, Ui};
+use egui::{Key, RichText, Ui};
 use ferrowave::Plot;
 
 use crate::menus::chrome::{ControlSink, WaveChrome};
@@ -75,12 +76,17 @@ pub fn show_signal_browser(
     let filter = ui.add(
         egui::TextEdit::singleline(&mut wf.signal_filter)
             .margin(INPUT_MARGIN)
-            .hint_text("Filter signals...")
+            .hint_text("Filter signals... (/)")
             .desired_width((ui.available_width() - 4.0).max(80.0)),
     );
+    if wf.extras.focus_signal_filter {
+        filter.request_focus();
+        wf.extras.focus_signal_filter = false;
+    }
     sink.register_rect("waveform.signal_filter", filter.rect);
     let names = filtered_signal_names(plot, &wf.signal_filter);
     if names.is_empty() {
+        wf.extras.signal_highlight = 0;
         ui.label(
             RichText::new("No signals match the filter.")
                 .small()
@@ -88,15 +94,57 @@ pub fn show_signal_browser(
         );
         return;
     }
+    if wf.extras.signal_highlight >= names.len() {
+        wf.extras.signal_highlight = names.len().saturating_sub(1);
+    }
+
+    let filter_focused = filter.has_focus();
+    let grouped = group_by_hierarchy(&names);
+    let ordered: Vec<&str> = grouped
+        .iter()
+        .flat_map(|(_, m)| m.iter().copied())
+        .collect();
+    if filter_focused && !ordered.is_empty() {
+        let (down, up, enter, shift) = ui.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
+                i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
+                i.key_pressed(Key::Enter),
+                i.modifiers.shift,
+            )
+        });
+        if down {
+            wf.extras.signal_highlight = (wf.extras.signal_highlight + 1) % ordered.len();
+        } else if up {
+            wf.extras.signal_highlight = wf
+                .extras
+                .signal_highlight
+                .checked_sub(1)
+                .unwrap_or(ordered.len() - 1);
+        }
+        if enter && let Some(&picked) = ordered.get(wf.extras.signal_highlight) {
+            let digital = plot.digital_traces().any(|t| t.name == picked);
+            if digital {
+                wf.toggle_digital_trace(picked, shift);
+            } else {
+                wf.toggle_trace(picked, shift);
+            }
+        }
+    }
+    let highlighted_name = filter_focused
+        .then(|| ordered.get(wf.extras.signal_highlight).copied())
+        .flatten();
+
     egui::ScrollArea::vertical()
         .id_salt("waveform_signal_list")
         .max_height((height - 40.0).max(40.0))
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            for (group, members) in group_by_hierarchy(&names) {
+            for (group, members) in grouped {
                 if group.is_empty() {
                     for name in members {
-                        signal_row(wf, ui, sink, plot, name);
+                        let hl = highlighted_name == Some(name);
+                        signal_row(wf, ui, sink, plot, name, hl);
                     }
                 } else {
                     egui::CollapsingHeader::new(group)
@@ -104,7 +152,8 @@ pub fn show_signal_browser(
                         .default_open(true)
                         .show(ui, |ui| {
                             for name in members {
-                                signal_row(wf, ui, sink, plot, name);
+                                let hl = highlighted_name == Some(name);
+                                signal_row(wf, ui, sink, plot, name, hl);
                             }
                         });
                 }
@@ -118,15 +167,31 @@ fn signal_row(
     sink: &mut dyn ControlSink,
     plot: &Plot,
     name: &str,
+    highlighted: bool,
 ) {
     // A digital trace read from a dump shows only in logic lanes.
     let digital = plot.digital_traces().any(|t| t.name == name);
     let active = wf.contains_trace(name);
     ui.horizontal(|ui| {
-        let row = ui
+        let mut resp = ui
             .selectable_label(active, leaf_name(name))
-            .on_hover_text(format!("{name}\nShift-click: show in a new pane"));
-        if row.clicked() {
+            .interact(egui::Sense::click_and_drag())
+            .on_hover_text(format!(
+                "{name}\nDrag onto a pane, or Shift-click for a new pane"
+            ));
+        if highlighted {
+            resp = resp.highlight();
+        }
+        if resp.drag_started_by(egui::PointerButton::Primary)
+            && let Some(pos) = ui
+                .input(|i| i.pointer.press_origin())
+                .or_else(|| resp.interact_pointer_pos())
+        {
+            wf.extras.dragging_trace = Some(crate::state::overlays::TraceDrag::from_browser(
+                name, digital, pos,
+            ));
+        }
+        if resp.clicked() {
             let shift = ui.input(|i| i.modifiers.shift);
             if digital {
                 wf.toggle_digital_trace(name, shift);
@@ -145,6 +210,6 @@ fn signal_row(
                 wf.add_pane_for(name);
             }
         }
-        sink.register_rect(&format!("waveform.sig.{name}"), row.rect);
+        sink.register_rect(&format!("waveform.sig.{name}"), resp.rect);
     });
 }

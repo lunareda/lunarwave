@@ -56,6 +56,7 @@ pub fn show_cursors_tab(
     layout.register("waveform.y_cursors");
     if !wf.cursors_enabled {
         if ui.button("Show cursors").clicked() {
+            wf.push_undo_snapshot();
             wf.cursors_enabled = true;
             if let Some(plot) = ctx.dataset.plots.get(wf.active_plot_idx) {
                 wf.reset_cursors_to_plot(plot);
@@ -213,6 +214,7 @@ pub fn show_measure_tab(
             let ready = !draft.trace.is_empty()
                 && (!draft.kind.needs_reference() || draft.reference.is_some());
             if ui.add_enabled(ready, egui::Button::new("Add")).clicked() {
+                wf.push_undo_snapshot();
                 wf.analysis.add_measurement(draft.clone());
                 keep_open = false;
             }
@@ -277,6 +279,7 @@ pub fn show_measure_tab(
             }
         });
     if let Some(idx) = remove {
+        wf.push_undo_snapshot();
         wf.analysis.remove_measurement(idx);
     }
     if ui.button("Copy as CSV").clicked() {
@@ -446,7 +449,8 @@ pub fn show_notes_tab(
             .color(theme.text_muted),
     );
     let mut remove = None;
-    for (idx, note) in wf.analysis.notes.iter_mut().enumerate() {
+    let mut commit_text: Option<(usize, String)> = None;
+    for (idx, note) in wf.analysis.notes.iter().enumerate() {
         let where_ = match &note.anchor {
             NoteAnchor::Trace { expr, .. } => format!("on {expr}"),
             NoteAnchor::Point { pane, .. } => format!("pane {}", pane + 1),
@@ -468,7 +472,9 @@ pub fn show_notes_tab(
                 ui.data_mut(|d| d.insert_temp(draft_id, text.clone()));
             }
             if field.lost_focus() {
-                note.set_text(&text);
+                if text.trim() != note.text {
+                    commit_text = Some((idx, text));
+                }
                 ui.data_mut(|d| d.remove::<String>(draft_id));
             }
             if ui.small_button("×").on_hover_text("Remove").clicked() {
@@ -476,7 +482,14 @@ pub fn show_notes_tab(
             }
         });
     }
+    if let Some((idx, text)) = commit_text {
+        wf.push_undo_snapshot();
+        if let Some(note) = wf.analysis.notes.get_mut(idx) {
+            note.set_text(&text);
+        }
+    }
     if let Some(idx) = remove {
+        wf.push_undo_snapshot();
         wf.analysis.notes.remove(idx);
     }
 }

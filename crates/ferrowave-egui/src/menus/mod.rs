@@ -4,6 +4,7 @@
 pub mod axis_form;
 pub mod chrome;
 pub mod controls;
+pub mod shortcuts_help;
 pub mod toolbar;
 
 use egui::{Color32, CornerRadius, RichText, ScrollArea, Stroke, Vec2};
@@ -15,7 +16,7 @@ use ferrowave::{
 use crate::menus::controls::menu_button;
 use crate::paint::text::section_heading_style;
 use crate::state::dialog::AxisEditDialog;
-use crate::state::{BodeDisplayMode, WaveformPaneConfig, WaveformUiState};
+use crate::state::{BodeDisplayMode, WaveformUiState};
 
 /// Which interactive zone of the waveform canvas received a right-click.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,15 +60,16 @@ pub fn show_waveform_context_menu(
                     ui.close_menu();
                 }
                 let is_log = pane.y_scale == ScaleMode::Log10;
-                if ui.selectable_label(is_log, "Logarithmic Y Scale").clicked()
-                    && let Some(p) = state.panes.get_mut(pane_idx)
-                {
-                    p.y_scale = if is_log {
-                        ScaleMode::Linear
-                    } else {
-                        ScaleMode::Log10
-                    };
-                    p.y_range = None;
+                if ui.selectable_label(is_log, "Logarithmic Y Scale").clicked() {
+                    state.push_undo_snapshot();
+                    if let Some(p) = state.panes.get_mut(pane_idx) {
+                        p.y_scale = if is_log {
+                            ScaleMode::Linear
+                        } else {
+                            ScaleMode::Log10
+                        };
+                        p.y_range = None;
+                    }
                     ui.close_menu();
                 }
                 if ui.button("Autoscale Y").clicked() {
@@ -119,6 +121,7 @@ pub fn show_waveform_context_menu(
             }
             let is_log = eff_scale == ScaleMode::Log10;
             if ui.selectable_label(is_log, "Logarithmic X Scale").clicked() {
+                state.push_undo_snapshot();
                 state.x_scale_override = Some(if is_log {
                     ScaleMode::Linear
                 } else {
@@ -188,13 +191,15 @@ fn show_trace_context_menu(
                 ),
                 egui::StrokeKind::Inside,
             );
-            if resp.clicked()
-                && let Some(tr) = state
+            if resp.clicked() {
+                state.push_undo_snapshot();
+                if let Some(tr) = state
                     .panes
                     .get_mut(pane_idx)
                     .and_then(|p| p.traces.get_mut(trace_idx))
-            {
-                tr.color = Some(c);
+                {
+                    tr.color = Some(c);
+                }
                 ui.close_menu();
             }
         }
@@ -204,23 +209,29 @@ fn show_trace_context_menu(
             .color_edit_button_srgb(&mut rgb)
             .on_hover_text("Any colour")
             .changed()
-            && let Some(tr) = state
+        {
+            state.push_gesture_snapshot(ui.input(|i| i.time));
+            if let Some(tr) = state
                 .panes
                 .get_mut(pane_idx)
                 .and_then(|p| p.traces.get_mut(trace_idx))
-        {
-            tr.color = Some(PlotColor::rgb(rgb[0], rgb[1], rgb[2]));
+            {
+                tr.color = Some(PlotColor::rgb(rgb[0], rgb[1], rgb[2]));
+            }
         }
         if ui
             .small_button("Auto")
             .on_hover_text("Reset to the theme's colour")
             .clicked()
-            && let Some(tr) = state
+        {
+            state.push_undo_snapshot();
+            if let Some(tr) = state
                 .panes
                 .get_mut(pane_idx)
                 .and_then(|p| p.traces.get_mut(trace_idx))
-        {
-            tr.color = None;
+            {
+                tr.color = None;
+            }
             ui.close_menu();
         }
     });
@@ -228,13 +239,15 @@ fn show_trace_context_menu(
     menu_button(ui, "Line Width", |ui| {
         for w in [1.0_f32, 1.6, 2.4, 3.2] {
             let sel = (trace.line_width - w).abs() < 0.15;
-            if ui.selectable_label(sel, format!("{w:.1} px")).clicked()
-                && let Some(tr) = state
+            if ui.selectable_label(sel, format!("{w:.1} px")).clicked() {
+                state.push_undo_snapshot();
+                if let Some(tr) = state
                     .panes
                     .get_mut(pane_idx)
                     .and_then(|p| p.traces.get_mut(trace_idx))
-            {
-                tr.line_width = w;
+                {
+                    tr.line_width = w;
+                }
                 ui.close_menu();
             }
         }
@@ -246,13 +259,15 @@ fn show_trace_context_menu(
             (LineStyle::Dashed, "Dashed"),
             (LineStyle::Dotted, "Dotted"),
         ] {
-            if ui.selectable_label(trace.line_style == st, name).clicked()
-                && let Some(tr) = state
+            if ui.selectable_label(trace.line_style == st, name).clicked() {
+                state.push_undo_snapshot();
+                if let Some(tr) = state
                     .panes
                     .get_mut(pane_idx)
                     .and_then(|p| p.traces.get_mut(trace_idx))
-            {
-                tr.line_style = st;
+                {
+                    tr.line_style = st;
+                }
                 ui.close_menu();
             }
         }
@@ -263,13 +278,15 @@ fn show_trace_context_menu(
     } else {
         "Show Trace"
     };
-    if ui.button(vis_label).clicked()
-        && let Some(tr) = state
+    if ui.button(vis_label).clicked() {
+        state.push_undo_snapshot();
+        if let Some(tr) = state
             .panes
             .get_mut(pane_idx)
             .and_then(|p| p.traces.get_mut(trace_idx))
-    {
-        tr.visible = !tr.visible;
+        {
+            tr.visible = !tr.visible;
+        }
         ui.close_menu();
     }
 
@@ -281,11 +298,7 @@ fn show_trace_context_menu(
     let pane_count = state.panes.len();
     menu_button(ui, "Move to Pane", |ui| {
         if ui.button("New Pane").clicked() {
-            let moved = trace.clone();
-            state.remove_trace(pane_idx, trace_idx);
-            state
-                .panes
-                .push(WaveformPaneConfig::with_traces(vec![moved]));
+            state.move_trace_to_new_pane(pane_idx, trace_idx, pane_count, false);
             ui.close_menu();
         }
         for target_idx in 0..pane_count {
@@ -293,11 +306,7 @@ fn show_trace_context_menu(
                 continue;
             }
             if ui.button(format!("Pane {}", target_idx + 1)).clicked() {
-                let moved = trace.clone();
-                if let Some(target_pane) = state.panes.get_mut(target_idx) {
-                    target_pane.traces.push(moved);
-                }
-                state.remove_trace(pane_idx, trace_idx);
+                state.move_trace(pane_idx, trace_idx, target_idx, None);
                 ui.close_menu();
             }
         }
@@ -343,13 +352,17 @@ fn show_pane_context_menu(
         ui.close_menu();
     }
     if ui
-        .add_enabled(
-            !state.zoom_history.is_empty(),
-            egui::Button::new("Undo Zoom"),
-        )
+        .add_enabled(state.can_undo(), egui::Button::new("Undo"))
         .clicked()
     {
-        state.undo_zoom();
+        state.undo();
+        ui.close_menu();
+    }
+    if ui
+        .add_enabled(state.can_redo(), egui::Button::new("Redo"))
+        .clicked()
+    {
+        state.redo();
         ui.close_menu();
     }
 
@@ -358,7 +371,7 @@ fn show_pane_context_menu(
             .iter()
             .any(|t| resolve_trace_signal(plot, &t.expr).is_ok_and(|s| s.data.is_complex()))
     });
-    if has_complex && let Some(pane) = state.panes.get_mut(pane_idx) {
+    if has_complex && let Some(current_mode) = state.panes.get(pane_idx).map(|p| p.bode_mode) {
         menu_button(ui, "Bode Display", |ui| {
             for (mode, label) in [
                 (BodeDisplayMode::Overlay, "Overlay (Dual-Axis)"),
@@ -366,10 +379,15 @@ fn show_pane_context_menu(
                 (BodeDisplayMode::MagOnly, "Magnitude Only (dB)"),
                 (BodeDisplayMode::PhaseOnly, "Phase Only (deg)"),
             ] {
-                if ui.selectable_label(pane.bode_mode == mode, label).clicked() {
-                    pane.bode_mode = mode;
-                    pane.y_range = None;
-                    pane.right_y_range = None;
+                if ui.selectable_label(current_mode == mode, label).clicked() {
+                    if current_mode != mode {
+                        state.push_undo_snapshot();
+                    }
+                    if let Some(pane) = state.panes.get_mut(pane_idx) {
+                        pane.bode_mode = mode;
+                        pane.y_range = None;
+                        pane.right_y_range = None;
+                    }
                     ui.close_menu();
                 }
             }
@@ -395,6 +413,7 @@ fn show_pane_context_menu(
         .selectable_label(state.cursors_enabled, "Show Cursors")
         .clicked()
     {
+        state.push_undo_snapshot();
         state.cursors_enabled = !state.cursors_enabled;
         if state.cursors_enabled {
             state.reset_cursors_to_plot(plot);

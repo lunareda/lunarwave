@@ -12,7 +12,7 @@ name = "ferrowave"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland", "persistence"] }
+eframe = { version = "0.31", default-features = false, features = ["accesskit", "default_fonts", "glow", "x11", "wayland", "persistence"] }
 egui.workspace = true
 ferrowave.workspace = true
 ferrowave-egui.workspace = true

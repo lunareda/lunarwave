@@ -31,12 +31,30 @@ pub fn paint_pane_extras(
     layout: &PlotLayout,
     hovered_pos: Option<Pos2>,
     font_size: f32,
+    thick_traces: bool,
+    large_targets: bool,
 ) {
     for pane in &layout.panes {
         let pane_rect = to_egui_rect(origin, pane.rect);
-        paint_lanes(painter, origin, layout, pane, pane_rect, font_size);
+        paint_lanes(
+            painter,
+            origin,
+            layout,
+            pane,
+            pane_rect,
+            font_size,
+            thick_traces,
+        );
         paint_own_x(painter, origin, layout, pane, pane_rect, font_size);
-        paint_y_cursors(painter, origin, layout, pane, pane_rect, font_size);
+        paint_y_cursors(
+            painter,
+            origin,
+            layout,
+            pane,
+            pane_rect,
+            font_size,
+            large_targets,
+        );
         if let Some(pos) = hovered_pos.filter(|p| pane_rect.contains(*p))
             && !pane.lanes.is_empty()
         {
@@ -52,8 +70,10 @@ fn paint_lanes(
     pane: &LayoutPane,
     pane_rect: Rect,
     font_size: f32,
+    thick_traces: bool,
 ) {
     let char_w = font_size * 0.6;
+    let stroke_w = if thick_traces { 2.0_f32 } else { 1.3_f32 };
     for lane in &pane.lanes {
         let (high, low, mid) = lane_rows(origin, lane);
         painter.text(
@@ -66,7 +86,7 @@ fn paint_lanes(
         let mut previous: Option<LaneLevel> = None;
         for seg in &lane.segments {
             let color = to_color32(level_color(seg.level, lane.color, layout));
-            let stroke = Stroke::new(1.3_f32, color);
+            let stroke = Stroke::new(stroke_w, color);
             let (x0, x1) = (origin.x + seg.x0, origin.x + seg.x1);
             let row = |level: LaneLevel| match level {
                 LaneLevel::High => Some(high),
@@ -80,11 +100,76 @@ fn paint_lanes(
             {
                 painter.line_segment([Pos2::new(x0, prev), Pos2::new(x0, now)], stroke);
             }
-            match row(seg.level) {
-                Some(y) => {
-                    painter.line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], stroke);
+            match seg.level {
+                LaneLevel::High => {
+                    painter.line_segment([Pos2::new(x0, high), Pos2::new(x1, high)], stroke);
                 }
-                None => {
+                LaneLevel::Low => {
+                    painter.line_segment([Pos2::new(x0, low), Pos2::new(x1, low)], stroke);
+                }
+                LaneLevel::Unknown => {
+                    painter.line_segment([Pos2::new(x0, high), Pos2::new(x1, high)], stroke);
+                    painter.line_segment([Pos2::new(x0, low), Pos2::new(x1, low)], stroke);
+                    let hatch_stroke =
+                        Stroke::new((stroke_w * 0.8).max(1.0), color.gamma_multiply(0.7));
+                    let seg_w = (x1 - x0).max(0.0);
+                    let steps = (seg_w / 6.0).floor().clamp(0.0, 180.0) as usize;
+                    for s in 0..=steps {
+                        let hx = x0 + s as f32 * 6.0;
+                        let hx2 = (hx + 5.0).min(x1);
+                        if hx2 > hx + 0.5 {
+                            painter.line_segment(
+                                [Pos2::new(hx, low), Pos2::new(hx2, high)],
+                                hatch_stroke,
+                            );
+                        }
+                    }
+                    if seg_w >= char_w + 8.0 {
+                        let badge = Rect::from_center_size(
+                            Pos2::new((x0 + x1) * 0.5, mid),
+                            Vec2::new(char_w + 4.0, font_size + 2.0),
+                        );
+                        painter.rect_filled(
+                            badge,
+                            CornerRadius::same(2),
+                            to_color32(layout.palette.plot_bg),
+                        );
+                        painter.text(
+                            badge.center(),
+                            Align2::CENTER_CENTER,
+                            "X",
+                            FontId::monospace(font_size),
+                            color,
+                        );
+                    }
+                }
+                LaneLevel::HighZ => {
+                    painter.extend(Shape::dashed_line(
+                        &[Pos2::new(x0, mid), Pos2::new(x1, mid)],
+                        stroke,
+                        4.0,
+                        3.0,
+                    ));
+                    if x1 - x0 >= char_w + 8.0 {
+                        let badge = Rect::from_center_size(
+                            Pos2::new((x0 + x1) * 0.5, mid),
+                            Vec2::new(char_w + 4.0, font_size + 2.0),
+                        );
+                        painter.rect_filled(
+                            badge,
+                            CornerRadius::same(2),
+                            to_color32(layout.palette.plot_bg),
+                        );
+                        painter.text(
+                            badge.center(),
+                            Align2::CENTER_CENTER,
+                            "Z",
+                            FontId::monospace(font_size),
+                            color,
+                        );
+                    }
+                }
+                LaneLevel::Value | LaneLevel::Busy => {
                     let a = (x0 + 2.0).min(x1);
                     let b = (x1 - 2.0).max(x0);
                     let outline = vec![
@@ -164,7 +249,10 @@ fn paint_y_cursors(
     pane: &LayoutPane,
     pane_rect: Rect,
     font_size: f32,
+    large_targets: bool,
 ) {
+    let pill_h = (font_size + if large_targets { 6.0 } else { 2.0 }).max(13.0);
+    let pill_w = (pill_h * 1.25).max(16.0);
     for cursor in &pane.y_cursors {
         let y = origin.y + cursor.y_px;
         let color = to_color32(cursor.color);
@@ -177,15 +265,17 @@ fn paint_y_cursors(
             5.0,
             3.0,
         ));
-        let pill =
-            Rect::from_center_size(Pos2::new(pane_rect.left() + 11.0, y), Vec2::new(16.0, 13.0));
+        let pill = Rect::from_center_size(
+            Pos2::new(pane_rect.left() + pill_w * 0.5 + 3.0, y),
+            Vec2::new(pill_w, pill_h),
+        );
         painter.rect_filled(pill, CornerRadius::same(3), color);
         painter.text(
             pill.center(),
             Align2::CENTER_CENTER,
             cursor.label,
             FontId::monospace(font_size),
-            to_color32(layout.palette.plot_bg),
+            to_color32(cursor.color.contrasting_text()),
         );
     }
     if pane.y_cursors.is_empty() {
@@ -206,10 +296,20 @@ fn paint_y_cursors(
         FontId::monospace(font_size),
         to_color32(layout.palette.text),
     );
-    let box_rect = Rect::from_min_size(
-        Pos2::new(pane_rect.left() + 26.0, pane_rect.top() + 4.0),
-        galley.size() + Vec2::new(10.0, 4.0),
-    );
+    let box_size = galley.size() + Vec2::new(10.0, 4.0);
+    let left_offset = if layout.labels_inside {
+        pill_w + 26.0
+    } else {
+        pill_w + 8.0
+    };
+    let box_x = (pane_rect.left() + left_offset)
+        .min((pane_rect.right() - box_size.x - 4.0).max(pane_rect.left() + 4.0));
+    let box_y = if (layout.labels_inside || pane_rect.width() < 460.0) && layout.show_legend {
+        pane_rect.top() + 28.0
+    } else {
+        pane_rect.top() + 4.0
+    };
+    let box_rect = Rect::from_min_size(Pos2::new(box_x, box_y), box_size);
     painter.rect(
         box_rect,
         CornerRadius::same(3),

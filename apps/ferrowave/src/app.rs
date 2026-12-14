@@ -40,6 +40,12 @@ pub enum Command {
     TextSmaller,
     TextReset,
     ToggleSaveViews,
+    Undo,
+    Redo,
+    ToggleAutoLineStyles,
+    ToggleThickTraces,
+    ToggleLargeTargets,
+    ShortcutsHelp,
     ClearRecent,
     About,
     Quit,
@@ -196,6 +202,36 @@ impl FerroWaveApp {
             Command::TextSmaller => self.settings.step_text_size(false),
             Command::TextReset => self.settings.text_size = DEFAULT_TEXT_SIZE,
             Command::ToggleSaveViews => self.settings.save_views = !self.settings.save_views,
+            Command::Undo => {
+                if let Some(doc) = self.active_doc_mut() {
+                    doc.wf.undo();
+                }
+            }
+            Command::Redo => {
+                if let Some(doc) = self.active_doc_mut() {
+                    doc.wf.redo();
+                }
+            }
+            Command::ToggleAutoLineStyles => {
+                if let Some(doc) = self.active_doc_mut() {
+                    doc.wf.auto_line_styles = !doc.wf.auto_line_styles;
+                }
+            }
+            Command::ToggleThickTraces => {
+                if let Some(doc) = self.active_doc_mut() {
+                    doc.wf.thick_traces = !doc.wf.thick_traces;
+                }
+            }
+            Command::ToggleLargeTargets => {
+                if let Some(doc) = self.active_doc_mut() {
+                    doc.wf.large_targets = !doc.wf.large_targets;
+                }
+            }
+            Command::ShortcutsHelp => {
+                if let Some(doc) = self.active_doc_mut() {
+                    doc.wf.extras.show_shortcuts_help = !doc.wf.extras.show_shortcuts_help;
+                }
+            }
             Command::ClearRecent => self.settings.recent.clear(),
             Command::About => self.show_about = true,
             Command::Quit => self.quit_requested = true,
@@ -419,6 +455,22 @@ impl FerroWaveApp {
 
     fn shortcuts(&mut self, ctx: &egui::Context) -> Vec<Command> {
         let cmd = Modifiers::COMMAND;
+        let wants_text = ctx.wants_keyboard_input();
+        let mut out = Vec::new();
+        if !wants_text {
+            let (redo_shift, redo_y, undo) = ctx.input_mut(|i| {
+                (
+                    i.consume_shortcut(&KeyboardShortcut::new(cmd | Modifiers::SHIFT, Key::Z)),
+                    i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::Y)),
+                    i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::Z)),
+                )
+            });
+            if redo_shift || redo_y {
+                out.push(Command::Redo);
+            } else if undo {
+                out.push(Command::Undo);
+            }
+        }
         let table = [
             (
                 KeyboardShortcut::new(cmd | Modifiers::SHIFT, Key::O),
@@ -447,12 +499,14 @@ impl FerroWaveApp {
             (KeyboardShortcut::new(cmd, Key::Q), Command::Quit),
         ];
         ctx.input_mut(|i| {
-            table
-                .into_iter()
-                .filter(|(shortcut, _)| i.consume_shortcut(shortcut))
-                .map(|(_, command)| command)
-                .collect()
-        })
+            out.extend(
+                table
+                    .into_iter()
+                    .filter(|(shortcut, _)| i.consume_shortcut(shortcut))
+                    .map(|(_, command)| command),
+            );
+        });
+        out
     }
 
     /// One frame of the window, without eframe: `update` calls this, and tests call it directly.

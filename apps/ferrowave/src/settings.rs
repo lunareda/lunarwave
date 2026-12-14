@@ -23,6 +23,9 @@ pub enum AppTheme {
     #[default]
     Dark,
     HighContrastDark,
+    HighContrastLight,
+    ColorblindDark,
+    ColorblindLight,
     WarmDark,
     Light,
     WarmLight,
@@ -31,9 +34,12 @@ pub enum AppTheme {
 
 impl AppTheme {
     /// Every theme, in menu order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Dark,
         Self::HighContrastDark,
+        Self::HighContrastLight,
+        Self::ColorblindDark,
+        Self::ColorblindLight,
         Self::WarmDark,
         Self::Light,
         Self::WarmLight,
@@ -46,6 +52,9 @@ impl AppTheme {
         match self {
             Self::Dark => "Ferro Dark",
             Self::HighContrastDark => "High-Contrast Dark",
+            Self::HighContrastLight => "High-Contrast Light",
+            Self::ColorblindDark => "Colorblind Dark",
+            Self::ColorblindLight => "Colorblind Light",
             Self::WarmDark => "Warm Dark",
             Self::Light => "Light",
             Self::WarmLight => "Warm Light",
@@ -59,6 +68,9 @@ impl AppTheme {
         match self {
             Self::Dark => "dark",
             Self::HighContrastDark => "high-contrast-dark",
+            Self::HighContrastLight => "high-contrast-light",
+            Self::ColorblindDark => "colorblind-dark",
+            Self::ColorblindLight => "colorblind-light",
             Self::WarmDark => "warm-dark",
             Self::Light => "light",
             Self::WarmLight => "warm-light",
@@ -75,7 +87,10 @@ impl AppTheme {
 
     #[must_use]
     pub const fn is_dark(self) -> bool {
-        matches!(self, Self::Dark | Self::HighContrastDark | Self::WarmDark)
+        matches!(
+            self,
+            Self::Dark | Self::HighContrastDark | Self::ColorblindDark | Self::WarmDark
+        )
     }
 
     /// The plot theme that goes with it.
@@ -84,6 +99,9 @@ impl AppTheme {
         match self {
             Self::Dark => PlotTheme::Dark,
             Self::HighContrastDark => PlotTheme::HighContrastDark,
+            Self::HighContrastLight => PlotTheme::HighContrastLight,
+            Self::ColorblindDark => PlotTheme::ColorblindDark,
+            Self::ColorblindLight => PlotTheme::ColorblindLight,
             Self::WarmDark => PlotTheme::Warm,
             Self::Light => PlotTheme::Light,
             Self::WarmLight => PlotTheme::WarmLight,

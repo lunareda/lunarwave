@@ -5,6 +5,7 @@
 
 pub mod drag;
 pub mod keys;
+pub mod trace_drag;
 
 use egui::{CursorIcon, PointerButton, Pos2, Rect, Vec2};
 use ferrowave::{Plot, PlotLayout, PlotRect, ScaleMode};
@@ -13,6 +14,7 @@ use crate::analysis::ActiveCursor;
 use crate::interact::keys::{place_note, snap_cursor};
 use crate::menus::ContextZone;
 use crate::state::WaveformUiState;
+use crate::state::dialog::AxisEditDialog;
 use crate::state::phone::CURSOR_GRAB;
 
 /// Links a rendered [`ferrowave::LayoutPane`] back to [`WaveformUiState::panes`].
@@ -26,10 +28,11 @@ pub struct PaneMapping {
     pub trace_indices: Vec<usize>,
 }
 
-/// Interactive chip/header hit regions computed during one paint frame.
+/// Interactive chip/header/lane hit regions computed during one paint frame.
 #[derive(Debug, Default)]
 pub struct PaintHitRegions {
     pub legend_chips: Vec<(Rect, usize, usize)>,
+    pub lane_labels: Vec<(Rect, usize, usize)>,
     pub interactive_rects: Vec<Rect>,
 }
 
@@ -178,19 +181,92 @@ pub fn process_waveform_interactions(
         process_phone_touch(ui, response, origin, plot, state, layout, mappings, regions);
         return;
     }
+    let (shift_held, alt_held) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
+    let pointer_pos = response
+        .interact_pointer_pos()
+        .or_else(|| response.hover_pos());
+
     if response.double_clicked() {
+        if let Some(pos) = pointer_pos {
+            match detect_context_zone(pos, origin, layout, mappings, regions) {
+                ContextZone::TraceChip {
+                    pane_idx,
+                    trace_idx,
+                } => {
+                    if let Some(trace) = state
+                        .panes
+                        .get(pane_idx)
+                        .and_then(|p| p.traces.get(trace_idx))
+                    {
+                        state.axis_dialog =
+                            Some(AxisEditDialog::for_edit_trace(pane_idx, trace_idx, trace));
+                    }
+                    return;
+                }
+                ContextZone::XAxis => {
+                    let eff_scale = state.x_scale_override.unwrap_or(plot.default_x_scale);
+                    state.axis_dialog = Some(AxisEditDialog::for_x_axis(
+                        state.x_range,
+                        state.x_tick_step,
+                        eff_scale,
+                    ));
+                    return;
+                }
+                ContextZone::LeftYAxis(pane_idx) => {
+                    if shift_held {
+                        state.push_undo_snapshot();
+                        if let Some(p) = state.panes.get_mut(pane_idx) {
+                            p.y_range = None;
+                            p.y_tick_step = None;
+                        }
+                    } else if let Some(pane) = state.panes.get(pane_idx) {
+                        state.axis_dialog = Some(AxisEditDialog::for_left_y(
+                            pane_idx,
+                            pane.y_range,
+                            pane.y_tick_step,
+                            pane.y_scale,
+                        ));
+                    }
+                    return;
+                }
+                ContextZone::RightYAxis(pane_idx) => {
+                    if shift_held {
+                        state.push_undo_snapshot();
+                        if let Some(p) = state.panes.get_mut(pane_idx) {
+                            p.right_y_range = None;
+                            p.right_y_tick_step = None;
+                        }
+                    } else if let Some(pane) = state.panes.get(pane_idx) {
+                        state.axis_dialog = Some(AxisEditDialog::for_right_y(
+                            pane_idx,
+                            pane.right_y_range,
+                            pane.right_y_tick_step,
+                        ));
+                    }
+                    return;
+                }
+                ContextZone::Pane(_) => {}
+            }
+        }
         state.reset_all_zoom();
         state.box_zoom_start = None;
         state.dragging_cursor = None;
         return;
     }
 
-    let (shift_held, alt_held) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
-    let pointer_pos = response
-        .interact_pointer_pos()
-        .or_else(|| response.hover_pos());
+    // Middle-click on a legend chip solos/unsolos that trace.
+    if response.middle_clicked()
+        && let Some(pos) = pointer_pos
+        && let Some(&(_, ui_pane_idx, trace_idx)) = regions
+            .legend_chips
+            .iter()
+            .find(|(chip_rect, _, _)| chip_rect.contains(pos))
+    {
+        state.solo_trace(ui_pane_idx, trace_idx);
+        return;
+    }
 
-    // 1. Primary click without drag: select active pane, legend chip cursor attach, or cursor jump.
+    // 1. Primary click without drag: select active pane, legend chip swatch/solo/cursor attach, or cursor jump.
     if response.clicked_by(PointerButton::Primary)
         && let Some(pos) = pointer_pos
     {
@@ -218,16 +294,25 @@ pub fn process_waveform_interactions(
         }
 
         for &(chip_rect, ui_pane_idx, trace_idx) in &regions.legend_chips {
-            if chip_rect.contains(pos)
-                && let Some(expr) = state
+            if chip_rect.contains(pos) {
+                if alt_held {
+                    state.solo_trace(ui_pane_idx, trace_idx);
+                    return;
+                }
+                if !shift_held && pos.x <= chip_rect.left() + 14.0 {
+                    state.toggle_trace_visibility(ui_pane_idx, trace_idx);
+                    return;
+                }
+                if let Some(expr) = state
                     .panes
                     .get(ui_pane_idx)
                     .and_then(|p| p.traces.get(trace_idx))
                     .map(|t| t.expr.clone())
-            {
-                let cursor_lbl = if shift_held { "B" } else { "A" };
-                state.attach_cursor(cursor_lbl, &expr);
-                return;
+                {
+                    let cursor_lbl = if shift_held { "B" } else { "A" };
+                    state.attach_cursor(cursor_lbl, &expr);
+                    return;
+                }
             }
         }
 
@@ -235,6 +320,7 @@ pub fn process_waveform_interactions(
             && !regions.interactive_rects.iter().any(|r| r.contains(pos))
             && let Some(x_val) = domain_x_at_screen(pos.x, origin.x, layout)
         {
+            state.push_undo_snapshot();
             let label = if shift_held {
                 state.cursor_b = x_val;
                 "B"
@@ -258,6 +344,7 @@ pub fn process_waveform_interactions(
     // Test where the press was, not where the pointer is once egui calls it a
     // drag: a quick pull is well past a cursor line by then.
     let press_origin = ui.input(|i| i.pointer.press_origin()).or(pointer_pos);
+    let cursor_grab_px = if state.large_targets { 16.0 } else { 10.0 };
     if response.drag_started_by(PointerButton::Primary)
         && let Some(pos) = press_origin
         && !regions.interactive_rects.iter().any(|r| r.contains(pos))
@@ -265,9 +352,10 @@ pub fn process_waveform_interactions(
         if state.cursors_enabled
             && let Some(hit_cursor) = layout.cursors.iter().find_map(|c| {
                 let cx = origin.x + c.x_px;
-                ((pos.x - cx).abs() <= 10.0).then_some(c.label)
+                ((pos.x - cx).abs() <= cursor_grab_px).then_some(c.label)
             })
         {
+            state.begin_drag_undo();
             state.dragging_cursor = Some(hit_cursor);
         } else if !alt_held
             && let Some(lp_idx) = layout
@@ -294,6 +382,7 @@ pub fn process_waveform_interactions(
         if response.drag_stopped() {
             state.dragging_cursor = None;
             snap_cursor(state, plot, label);
+            state.end_drag_undo();
         }
         return;
     }
@@ -377,6 +466,7 @@ pub fn process_waveform_interactions(
     let pan_active = response.dragged_by(PointerButton::Middle)
         || (response.dragged_by(PointerButton::Primary) && alt_held);
     if pan_active {
+        state.begin_drag_undo();
         let delta = response.drag_delta();
         pan_x_by_pixels(delta.x, plot, state, layout);
         if delta.y.abs() > 0.0
@@ -389,6 +479,8 @@ pub fn process_waveform_interactions(
             pan_y_by_pixels(delta.y, lp_idx, state, layout, mappings);
         }
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+    } else if response.drag_stopped() {
+        state.end_drag_undo();
     }
 
     // 5. Scroll / Pinch = X-zoom (Shift+Scroll = Y-zoom, horizontal trackpad scroll = X-pan).
@@ -413,8 +505,10 @@ fn scroll_zoom(
         && let Some(first_pane) = layout.panes.first()
         && let Some(hover) = response.hover_pos()
     {
-        let (scroll_delta, pinch) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
+        let (scroll_delta, pinch, now_secs) =
+            ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.time));
         if (pinch - 1.0).abs() <= 0.002 && !shift_held && scroll_delta.x.abs() > 1.0 {
+            state.push_gesture_snapshot(now_secs);
             pan_x_by_pixels(scroll_delta.x, plot, state, layout);
         }
 
@@ -427,15 +521,24 @@ fn scroll_zoom(
         };
 
         if let Some(factor) = zoom_factor {
-            if shift_held {
+            let y_axis_pane = layout.panes.iter().position(|p| {
+                let pr = to_egui_rect(origin, p.rect);
+                hover.x < pr.left() && hover.y >= pr.top() && hover.y <= pr.bottom()
+            });
+            if let Some(lp_idx) = y_axis_pane {
+                state.push_gesture_snapshot(now_secs);
+                zoom_y_at_cursor(hover.y, factor, origin, lp_idx, state, layout, mappings);
+            } else if shift_held {
                 if let Some(lp_idx) = layout
                     .panes
                     .iter()
                     .position(|p| to_egui_rect(origin, p.rect).contains(hover))
                 {
+                    state.push_gesture_snapshot(now_secs);
                     zoom_y_at_cursor(hover.y, factor, origin, lp_idx, state, layout, mappings);
                 }
             } else if first_pane.rect.w > 1.0 {
+                state.push_gesture_snapshot(now_secs);
                 zoom_x_at_cursor(hover.x, factor, origin.x, first_pane.rect, state, layout);
             }
         }
@@ -470,6 +573,7 @@ fn process_phone_touch(
             state.phone.panning = false;
             state.dragging_cursor = None;
         }
+        state.push_gesture_snapshot(ui.input(|i| i.time));
         if multi.translation_delta.x.abs() > 0.0 {
             pan_x_by_pixels(multi.translation_delta.x, plot, state, layout);
         }
@@ -522,8 +626,10 @@ fn process_phone_touch(
             })
             .flatten();
         if let Some(label) = grabbed {
+            state.begin_drag_undo();
             state.dragging_cursor = Some(label);
         } else {
+            state.begin_drag_undo();
             state.phone.panning = true;
         }
     }
@@ -542,6 +648,7 @@ fn process_phone_touch(
         if response.drag_stopped() {
             state.dragging_cursor = None;
             snap_cursor(state, plot, label);
+            state.end_drag_undo();
         }
         return;
     }
@@ -552,6 +659,7 @@ fn process_phone_touch(
         }
         if response.drag_stopped() || !response.dragged() {
             state.phone.panning = false;
+            state.end_drag_undo();
         }
         return;
     }
@@ -613,6 +721,7 @@ fn phone_tap(
     let Some(x_val) = domain_x_at_screen(pos.x, origin.x, layout) else {
         return;
     };
+    state.push_undo_snapshot();
     let label = if state.cursors_enabled {
         next
     } else {

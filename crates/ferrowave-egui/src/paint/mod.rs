@@ -7,17 +7,20 @@ pub mod overview;
 pub mod text;
 
 use egui::{
-    Align2, Color32, CornerRadius, CursorIcon, FontId, Painter, PointerButton, Pos2, Rect, Sense,
-    Shape, Stroke, StrokeKind, Vec2,
+    Align2, Color32, CornerRadius, CursorIcon, FontId, LayerId, Order, Painter, PointerButton,
+    Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2,
 };
 use ferrowave::{
-    LayoutTick, LineStyle, MAX_PLOT_DIM, MIN_PLOT_DIM, PlotColor, PlotLayout, PlotTheme,
-    SignalData, WaveformDataset, build_layout_with_extra, format_si, resolve_trace_signal,
-    value_at_x,
+    LayoutPane, LayoutTick, LineStyle, MAX_PLOT_DIM, MIN_PLOT_DIM, PlotColor, PlotLayout,
+    PlotTheme, SignalData, WaveformDataset, build_layout_with_extra, format_si,
+    resolve_trace_signal, value_at_x,
 };
 
 use crate::interact::drag::{process_extra_interactions, show_note_editor};
-use crate::interact::keys::handle_plot_keys;
+use crate::interact::keys::handle_plot_keys_with_layout;
+use crate::interact::trace_drag::{
+    TraceDropVisual, process_pane_resize_and_reorder, process_trace_drag,
+};
 use crate::interact::{
     PaintHitRegions, PaneMapping, detect_context_zone, domain_x_at_screen,
     process_waveform_interactions, to_egui_rect,
@@ -66,7 +69,27 @@ pub fn paint_waveform_canvas(
         avail.min,
         Vec2::new(avail.width().max(120.0), avail.height().max(100.0)),
     );
-    let response = ui.allocate_rect(rect, Sense::click_and_drag());
+    let response = ui.allocate_rect(
+        rect,
+        Sense::click_and_drag() | Sense::focusable_noninteractive(),
+    );
+    let focus_id = response.id.with("wf_plot_focused");
+    if response.clicked() || response.secondary_clicked() || response.drag_started() {
+        ui.ctx().data_mut(|d| d.insert_temp(focus_id, true));
+    } else if ui.ctx().wants_keyboard_input() && !response.has_focus() {
+        ui.ctx().data_mut(|d| d.insert_temp(focus_id, false));
+    } else if ui.input(|i| i.pointer.any_pressed())
+        && ui
+            .input(|i| i.pointer.press_origin())
+            .is_some_and(|p| !rect.contains(p))
+    {
+        ui.ctx().data_mut(|d| d.insert_temp(focus_id, false));
+    }
+    let plot_focused = response.has_focus()
+        || ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(focus_id))
+            .unwrap_or(false);
 
     let active_idx = state
         .active_plot_idx
@@ -88,6 +111,47 @@ pub fn paint_waveform_canvas(
     let Some((spec, mappings)) =
         build_active_plot_spec_with_map(dataset, state, width_px, height_px, plot_theme)
     else {
+        if let Some(drag) = state.extras.dragging_trace.clone()
+            && drag.active
+        {
+            let (pos, primary_down) = ui.input(|i| {
+                (
+                    i.pointer.interact_pos().or(i.pointer.hover_pos()),
+                    i.pointer.primary_down(),
+                )
+            });
+            let over = pos.is_some_and(|p| rect.contains(p));
+            if !primary_down {
+                state.extras.dragging_trace = None;
+                if over {
+                    state.drop_signal_in_new_pane(&drag.expr, drag.digital, 0);
+                }
+            } else {
+                let painter = ui.painter_at(rect);
+                painter.rect(
+                    rect,
+                    CornerRadius::same(4),
+                    ui_theme.surface_elevated,
+                    Stroke::new(2.0_f32, ui_theme.accent),
+                    StrokeKind::Inside,
+                );
+                if let Some(p) = pos {
+                    paint_drag_ghost(
+                        ui,
+                        &drag.label,
+                        false,
+                        p,
+                        ui_theme.accent,
+                        ui_theme.surface_elevated,
+                        ui_theme.text_primary,
+                    );
+                }
+                return WaveformCanvasOutput {
+                    canvas_rect: rect,
+                    hovered_x: None,
+                };
+            }
+        }
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, CornerRadius::same(4), ui_theme.surface_elevated);
         painter.text(
@@ -148,13 +212,17 @@ pub fn paint_waveform_canvas(
             .flatten()
     });
 
+    let painter = ui.painter_at(rect);
+    let plot_axis_sz = style_size(ui.style(), &egui::TextStyle::Small, 11.0);
     let mut regions = PaintHitRegions::default();
     let mut header_buttons: Vec<(Rect, HeaderAction)> = Vec::new();
     collect_hit_regions(
+        &painter,
         origin,
         &layout,
         state,
         &mappings,
+        plot_axis_sz,
         &mut regions,
         &mut header_buttons,
     );
@@ -168,6 +236,7 @@ pub fn paint_waveform_canvas(
             HeaderAction::DeletePane(idx) => state.delete_pane(idx),
             HeaderAction::MovePane(idx, delta) => state.move_pane(idx, delta),
             HeaderAction::CycleBode(idx) => {
+                state.push_undo_snapshot();
                 if let Some(p) = state.panes.get_mut(idx) {
                     p.bode_mode = p.bode_mode.cycle();
                     p.y_range = None;
@@ -178,8 +247,24 @@ pub fn paint_waveform_canvas(
         handled_header = true;
     }
 
+    let (handled_pane_drag, pane_reorder_line) = if !handled_header && !state.phone.on {
+        process_pane_resize_and_reorder(ui, &response, origin, state, &layout, &mappings)
+    } else {
+        (false, None)
+    };
+
+    let (handled_drag, drop_visual) = if !handled_header && !handled_pane_drag && !state.phone.on {
+        process_trace_drag(
+            ui, &response, origin, rect, state, &layout, &mappings, &regions,
+        )
+    } else {
+        (false, None)
+    };
+
     let axis_sz = egui::TextStyle::Small.resolve(ui.style()).size;
     if !handled_header
+        && !handled_pane_drag
+        && !handled_drag
         && !process_extra_interactions(
             ui, &response, origin, dataset, state, &layout, &mappings, &regions, axis_sz,
         )
@@ -188,7 +273,14 @@ pub fn paint_waveform_canvas(
             ui, &response, origin, plot, state, &layout, &mappings, &regions,
         );
     }
-    handle_plot_keys(ui, response.hovered(), state, plot);
+    handle_plot_keys_with_layout(
+        ui,
+        response.hovered() || plot_focused,
+        state,
+        plot,
+        Some(&layout),
+        &mappings,
+    );
     if state.analysis.placing_note && response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
     }
@@ -235,7 +327,6 @@ pub fn paint_waveform_canvas(
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
 
-    let painter = ui.painter_at(rect);
     paint_layout_into_egui(
         &painter,
         origin,
@@ -247,7 +338,57 @@ pub fn paint_waveform_canvas(
         hovered_pos,
         hovered_x,
         dataset,
+        drop_visual,
     );
+    let visible_traces: usize = state
+        .panes
+        .iter()
+        .flat_map(|p| p.traces.iter())
+        .filter(|t| t.visible)
+        .count();
+    let plot_label = if layout.title.is_empty() {
+        plot.plot_name.as_str()
+    } else {
+        layout.title.as_str()
+    };
+    let cursor_summary = if state.cursors_enabled {
+        let a = format_si(state.cursor_a, &layout.x_unit, 3);
+        let b = format_si(state.cursor_b, &layout.x_unit, 3);
+        let dx = format_si(state.cursor_b - state.cursor_a, &layout.x_unit, 3);
+        format!(", cursor A {a}, cursor B {b}, delta {dx}")
+    } else {
+        String::new()
+    };
+    let a11y_label = format!(
+        "Waveform plot {plot_label}: {} panes, {visible_traces} visible traces{cursor_summary}",
+        state.panes.len()
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, &a11y_label));
+    if let Some((a, b)) = pane_reorder_line {
+        painter.line_segment([a, b], Stroke::new(2.5_f32, ui_theme.accent));
+    }
+    if plot_focused {
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(4),
+            Stroke::new(1.5_f32, ui_theme.accent.linear_multiply(0.55)),
+            StrokeKind::Inside,
+        );
+    }
+    if let Some(drag) = state.extras.dragging_trace.as_ref().filter(|d| d.active)
+        && let Some(pos) = ui.input(|i| i.pointer.interact_pos().or(i.pointer.hover_pos()))
+    {
+        let copy = ui.input(|i| i.modifiers.ctrl || i.modifiers.alt || i.modifiers.command);
+        paint_drag_ghost(
+            ui,
+            &drag.label,
+            copy,
+            pos,
+            ui_theme.accent,
+            to_color32(layout.palette.background),
+            to_color32(layout.palette.text),
+        );
+    }
     show_note_editor(ui, &response, origin, state, &layout, axis_sz);
 
     WaveformCanvasOutput {
@@ -256,11 +397,49 @@ pub fn paint_waveform_canvas(
     }
 }
 
+fn compute_legend_chips(
+    painter: &Painter,
+    pane_rect: Rect,
+    pane: &LayoutPane,
+    ui_pane_idx: usize,
+    map: Option<&PaneMapping>,
+    plot_axis_sz: f32,
+    large_targets: bool,
+) -> Vec<(Rect, usize, usize, usize)> {
+    let mut chips = Vec::new();
+    let mut lx = pane_rect.right() - 8.0;
+    let ly = pane_rect.top() + 8.0;
+    let chip_h = (plot_axis_sz + if large_targets { 10.0 } else { 6.0 }).max(16.0);
+    let extra_w = if large_targets { 22.0 } else { 18.0 };
+    for (poly_idx, poly) in pane.polylines.iter().enumerate().rev() {
+        let galley = painter.layout_no_wrap(
+            poly.label.clone(),
+            FontId::monospace(plot_axis_sz),
+            Color32::TRANSPARENT,
+        );
+        let w = galley.size().x + extra_w;
+        lx -= w;
+        if lx < pane_rect.left() + 60.0 {
+            break;
+        }
+        let chip = Rect::from_min_size(Pos2::new(lx, ly - 2.0), Vec2::new(w, chip_h));
+        let t_idx = map
+            .and_then(|m| m.trace_indices.get(poly_idx).copied())
+            .unwrap_or(poly_idx);
+        chips.push((chip, ui_pane_idx, t_idx, poly_idx));
+        lx -= 6.0;
+    }
+    chips
+}
+
+#[allow(clippy::too_many_arguments)]
 fn collect_hit_regions(
+    painter: &Painter,
     origin: Pos2,
     layout: &PlotLayout,
     state: &WaveformUiState,
     mappings: &[PaneMapping],
+    plot_axis_sz: f32,
     regions: &mut PaintHitRegions,
     header_buttons: &mut Vec<(Rect, HeaderAction)>,
 ) {
@@ -270,32 +449,40 @@ fn collect_hit_regions(
         let map = mappings.get(lp_idx);
         let ui_pane_idx = map.map_or(lp_idx, |m| m.ui_pane_idx);
 
-        // Header action buttons once per UI pane
-        if !seen_ui_panes.contains(&ui_pane_idx) {
+        // Header action buttons once per UI pane (phone manages panes via bottom bar & sheets)
+        if !state.phone.on && !seen_ui_panes.contains(&ui_pane_idx) {
             seen_ui_panes.push(ui_pane_idx);
-            let mut bx = pane_rect.right() - 20.0;
-            let by = pane_rect.top() - 16.0;
-            let del_r = Rect::from_min_size(Pos2::new(bx, by), Vec2::new(16.0, 14.0));
+            let pad = if state.large_targets { 4.0 } else { 0.0 };
+            let btn_h = 14.0 + pad;
+            let del_w = 16.0 + pad;
+            let arrow_w = 15.0 + pad;
+            let bode_w = 66.0 + pad;
+            let mut bx = pane_rect.right() - 4.0 - del_w;
+            let by = pane_rect.top() - btn_h - 2.0;
+            let del_r = Rect::from_min_size(Pos2::new(bx, by), Vec2::new(del_w, btn_h));
             header_buttons.push((del_r, HeaderAction::DeletePane(ui_pane_idx)));
             regions.interactive_rects.push(del_r);
-            bx -= 18.0;
+            bx -= arrow_w + 3.0;
 
             if state.panes.len() > 1 {
                 if ui_pane_idx + 1 < state.panes.len() {
-                    let down_r = Rect::from_min_size(Pos2::new(bx, by), Vec2::new(15.0, 14.0));
+                    let down_r = Rect::from_min_size(Pos2::new(bx, by), Vec2::new(arrow_w, btn_h));
                     header_buttons.push((down_r, HeaderAction::MovePane(ui_pane_idx, 1)));
                     regions.interactive_rects.push(down_r);
-                    bx -= 17.0;
+                    bx -= arrow_w + 2.0;
                 }
                 if ui_pane_idx > 0 {
-                    let up_r = Rect::from_min_size(Pos2::new(bx, by), Vec2::new(15.0, 14.0));
+                    let up_r = Rect::from_min_size(Pos2::new(bx, by), Vec2::new(arrow_w, btn_h));
                     header_buttons.push((up_r, HeaderAction::MovePane(ui_pane_idx, -1)));
                     regions.interactive_rects.push(up_r);
-                    bx -= 17.0;
+                    bx -= arrow_w + 2.0;
                 }
             }
             if map.is_some_and(|m| m.has_complex) {
-                let bode_r = Rect::from_min_size(Pos2::new(bx - 52.0, by), Vec2::new(66.0, 14.0));
+                let bode_r = Rect::from_min_size(
+                    Pos2::new(bx - (bode_w - arrow_w), by),
+                    Vec2::new(bode_w, btn_h),
+                );
                 header_buttons.push((bode_r, HeaderAction::CycleBode(ui_pane_idx)));
                 regions.interactive_rects.push(bode_r);
             }
@@ -303,22 +490,32 @@ fn collect_hit_regions(
 
         // Legend chip hit rects
         if layout.show_legend {
-            let mut lx = pane_rect.right() - 8.0;
-            let ly = pane_rect.top() + 8.0;
-            for (poly_idx, poly) in pane.polylines.iter().enumerate().rev() {
-                let w = (poly.label.chars().count() as f32) * 6.2 + 20.0;
-                lx -= w;
-                if lx < pane_rect.left() + 60.0 {
-                    break;
-                }
-                let chip = Rect::from_min_size(Pos2::new(lx, ly - 2.0), Vec2::new(w, 16.0));
-                let t_idx = map
-                    .and_then(|m| m.trace_indices.get(poly_idx).copied())
-                    .unwrap_or(poly_idx);
-                regions.legend_chips.push((chip, ui_pane_idx, t_idx));
+            for (chip, p_idx, t_idx, _) in compute_legend_chips(
+                painter,
+                pane_rect,
+                pane,
+                ui_pane_idx,
+                map,
+                plot_axis_sz,
+                state.large_targets,
+            ) {
+                regions.legend_chips.push((chip, p_idx, t_idx));
                 regions.interactive_rects.push(chip);
-                lx -= 6.0;
             }
+        }
+
+        // Logic lane label hit rects for drag-reordering
+        let label_left = (pane_rect.left() - 72.0).max(origin.x);
+        for (lane_idx, lane) in pane.lanes.iter().enumerate() {
+            let t_idx = map
+                .and_then(|m| m.trace_indices.get(lane_idx).copied())
+                .unwrap_or(lane_idx);
+            let lr = Rect::from_min_max(
+                Pos2::new(label_left, origin.y + lane.top),
+                Pos2::new(pane_rect.left(), origin.y + lane.top + lane.height),
+            );
+            regions.lane_labels.push((lr, ui_pane_idx, t_idx));
+            regions.interactive_rects.push(lr);
         }
     }
 }
@@ -335,6 +532,7 @@ fn paint_layout_into_egui(
     hovered_pos: Option<Pos2>,
     hovered_x: Option<f64>,
     dataset: &WaveformDataset,
+    drop_visual: Option<TraceDropVisual>,
 ) {
     let style = painter.ctx().style();
     // Shared size roles (phase 9): header for the plot title, sub-header for pane titles,
@@ -348,7 +546,9 @@ fn paint_layout_into_egui(
     let outer = Rect::from_min_size(origin, Vec2::new(layout.width as f32, layout.height as f32));
     painter.rect_filled(outer, CornerRadius::same(4), to_color32(pal.background));
 
-    if !layout.title.is_empty() {
+    let title_rect = if layout.title.is_empty() {
+        None
+    } else {
         // With the labels inside, the strip above the plot is short, so the
         // title is set at the axis size.
         let (pos, size) = if layout.labels_inside {
@@ -356,14 +556,15 @@ fn paint_layout_into_egui(
         } else {
             (Pos2::new(origin.x + 14.0, origin.y + 6.0), plot_title_sz)
         };
-        painter.text(
-            pos,
-            Align2::LEFT_TOP,
-            &layout.title,
+        let galley = painter.layout_no_wrap(
+            layout.title.clone(),
             FontId::proportional(size),
             to_color32(pal.text),
         );
-    }
+        let rect = Rect::from_min_size(pos, galley.size());
+        painter.galley(pos, galley, to_color32(pal.text));
+        Some(rect)
+    };
 
     for (lp_idx, pane) in layout.panes.iter().enumerate() {
         let pane_rect = to_egui_rect(origin, pane.rect);
@@ -431,33 +632,7 @@ fn paint_layout_into_egui(
 
         let axis_font = FontId::monospace(plot_axis_sz);
         let muted = to_color32(pal.text_muted);
-        if layout.labels_inside {
-            // Inside the left and right edges, clear of the top and of the X
-            // labels along the bottom.
-            let clear = |y: f32| {
-                y > pane_rect.top() + plot_axis_sz && y < pane_rect.bottom() - plot_axis_sz * 2.0
-            };
-            for yt in pane.y_ticks.iter().filter(|t| clear(origin.y + t.pos)) {
-                painter.text(
-                    Pos2::new(pane_rect.left() + 4.0, origin.y + yt.pos - 1.0),
-                    Align2::LEFT_BOTTOM,
-                    &yt.label,
-                    axis_font.clone(),
-                    muted,
-                );
-            }
-            if let Some(right) = &pane.right_y {
-                for yt in right.y_ticks.iter().filter(|t| clear(origin.y + t.pos)) {
-                    painter.text(
-                        Pos2::new(pane_rect.right() - 4.0, origin.y + yt.pos - 1.0),
-                        Align2::RIGHT_BOTTOM,
-                        &yt.label,
-                        axis_font.clone(),
-                        muted,
-                    );
-                }
-            }
-        } else {
+        if !layout.labels_inside {
             for yt in &pane.y_ticks {
                 let y = origin.y + yt.pos;
                 painter.text(
@@ -515,28 +690,61 @@ fn paint_layout_into_egui(
             );
         }
 
+        if layout.labels_inside {
+            let tick_bg = to_color32(pal.plot_bg).linear_multiply(0.84);
+            let clear = |y: f32| {
+                y > pane_rect.top() + plot_axis_sz && y < pane_rect.bottom() - plot_axis_sz * 2.0
+            };
+            for yt in pane.y_ticks.iter().filter(|t| clear(origin.y + t.pos)) {
+                let galley = painter.layout_no_wrap(yt.label.clone(), axis_font.clone(), muted);
+                let sz = galley.size();
+                let pos = Pos2::new(pane_rect.left() + 4.0, origin.y + yt.pos - 1.0 - sz.y);
+                let pill = Rect::from_min_size(pos - Vec2::new(2.0, 1.0), sz + Vec2::new(4.0, 2.0));
+                painter.rect_filled(pill, CornerRadius::same(2), tick_bg);
+                painter.galley(pos, galley, muted);
+            }
+            if let Some(right) = &pane.right_y {
+                for yt in right.y_ticks.iter().filter(|t| clear(origin.y + t.pos)) {
+                    let galley = painter.layout_no_wrap(yt.label.clone(), axis_font.clone(), muted);
+                    let sz = galley.size();
+                    let pos = Pos2::new(
+                        pane_rect.right() - 4.0 - sz.x,
+                        origin.y + yt.pos - 1.0 - sz.y,
+                    );
+                    let pill =
+                        Rect::from_min_size(pos - Vec2::new(2.0, 1.0), sz + Vec2::new(4.0, 2.0));
+                    painter.rect_filled(pill, CornerRadius::same(2), tick_bg);
+                    painter.galley(pos, galley, muted);
+                }
+            }
+        }
+
         if layout.show_legend {
             let ui_pane_idx = mappings.get(lp_idx).map_or(lp_idx, |m| m.ui_pane_idx);
-            let mut lx = pane_rect.right() - 8.0;
-            let ly = pane_rect.top() + 8.0;
-            for (poly_idx, poly) in pane.polylines.iter().enumerate().rev() {
+            let chips = compute_legend_chips(
+                painter,
+                pane_rect,
+                pane,
+                ui_pane_idx,
+                mappings.get(lp_idx),
+                plot_axis_sz,
+                state.large_targets,
+            );
+            for (chip, _, t_idx, poly_idx) in chips {
+                let Some(poly) = pane.polylines.get(poly_idx) else {
+                    continue;
+                };
                 let col = to_color32(poly.color);
                 let galley = painter.layout_no_wrap(
                     poly.label.clone(),
                     FontId::monospace(plot_axis_sz),
                     to_color32(pal.text),
                 );
-                let w = galley.size().x + 18.0;
-                lx -= w;
-                if lx < pane_rect.left() + 60.0 {
-                    break;
-                }
-                let chip = Rect::from_min_size(Pos2::new(lx, ly - 2.0), Vec2::new(w, 16.0));
                 let hovered = hovered_pos.is_some_and(|p| chip.contains(p));
-                let attached_expr = mappings
-                    .get(lp_idx)
-                    .and_then(|m| m.trace_indices.get(poly_idx).copied())
-                    .and_then(|ti| state.panes.get(ui_pane_idx).and_then(|p| p.traces.get(ti)))
+                let attached_expr = state
+                    .panes
+                    .get(ui_pane_idx)
+                    .and_then(|p| p.traces.get(t_idx))
                     .map(|t| t.expr.as_str());
                 let is_attached = attached_expr.is_some_and(|e| {
                     state
@@ -568,11 +776,10 @@ fn paint_layout_into_egui(
                 ];
                 paint_styled_polyline(painter, &swatch, Stroke::new(2.0_f32, col), poly.line_style);
                 painter.galley(
-                    Pos2::new(chip.left() + 15.0, ly),
+                    Pos2::new(chip.left() + 15.0, chip.top() + 2.0),
                     galley,
                     to_color32(pal.text),
                 );
-                lx -= 6.0;
             }
         }
 
@@ -640,7 +847,15 @@ fn paint_layout_into_egui(
         );
     }
 
-    paint_pane_extras(painter, origin, layout, hovered_pos, plot_axis_sz);
+    paint_pane_extras(
+        painter,
+        origin,
+        layout,
+        hovered_pos,
+        plot_axis_sz,
+        state.thick_traces,
+        state.large_targets,
+    );
 
     if let Some(last_pane) = layout.panes.last().filter(|p| p.own_x.is_none()) {
         let bottom_y = origin.y + last_pane.rect.bottom();
@@ -657,13 +872,17 @@ fn paint_layout_into_egui(
                     [Pos2::new(x, bottom_y), Pos2::new(x, bottom_y - 4.0)],
                     Stroke::new(1.0_f32, to_color32(pal.axis)),
                 );
-                painter.text(
-                    Pos2::new(x, bottom_y - 5.0),
-                    Align2::CENTER_BOTTOM,
-                    &xt.label,
+                let tick_bg = to_color32(pal.plot_bg).linear_multiply(0.84);
+                let galley = painter.layout_no_wrap(
+                    xt.label.clone(),
                     FontId::monospace(plot_axis_sz),
                     to_color32(pal.text_muted),
                 );
+                let sz = galley.size();
+                let pos = Pos2::new(x - sz.x * 0.5, bottom_y - 5.0 - sz.y);
+                let pill = Rect::from_min_size(pos - Vec2::new(3.0, 1.0), sz + Vec2::new(6.0, 2.0));
+                painter.rect_filled(pill, CornerRadius::same(2), tick_bg);
+                painter.galley(pos, galley, to_color32(pal.text_muted));
                 continue;
             }
             painter.line_segment(
@@ -683,6 +902,29 @@ fn paint_layout_into_egui(
     if let (Some(first), Some(last)) = (layout.panes.first(), layout.panes.last()) {
         let top_y = origin.y + first.rect.y;
         let bot_y = origin.y + last.rect.bottom();
+        let first_left = origin.x + first.rect.x;
+        let first_right = first_left + first.rect.w;
+        let first_bot = origin.y + first.rect.bottom();
+        let pill_h = (plot_axis_sz + if state.large_targets { 8.0 } else { 4.0 }).max(14.0);
+        let pill_w = (pill_h * 1.3).max(18.0);
+        let header_rects: Vec<Rect> = header_buttons
+            .iter()
+            .map(|(r, _)| *r)
+            .filter(|r| r.bottom() <= top_y + 4.0 && r.top() >= top_y - 32.0)
+            .collect();
+        let top_chips: Vec<Rect> = regions
+            .legend_chips
+            .iter()
+            .map(|(r, _, _)| *r)
+            .filter(|r| r.top() < top_y + 40.0)
+            .collect();
+        let inside_y_guard = layout.labels_inside.then(|| {
+            Rect::from_min_size(
+                Pos2::new(first_left + 1.0, top_y + 1.0),
+                Vec2::new(46.0, 30.0),
+            )
+        });
+        let mut placed_pills: Vec<Rect> = Vec::new();
         for cursor in &layout.cursors {
             let cx = origin.x + cursor.x_px;
             let col = to_color32(cursor.color);
@@ -690,14 +932,43 @@ fn paint_layout_into_egui(
                 [Pos2::new(cx, top_y), Pos2::new(cx, bot_y)],
                 Stroke::new(1.5_f32, col),
             );
-            let pill = Rect::from_center_size(Pos2::new(cx, top_y - 8.0), Vec2::new(18.0, 14.0));
+            let px = cx.clamp(
+                first_left + pill_w * 0.5 + 1.0,
+                first_right - pill_w * 0.5 - 1.0,
+            );
+            let above_y = (top_y - pill_h * 0.5 - 1.0).max(origin.y + pill_h * 0.5 + 1.0);
+            let cand_above =
+                Rect::from_center_size(Pos2::new(px, above_y), Vec2::new(pill_w, pill_h));
+            let hits_above = header_rects
+                .iter()
+                .any(|r| r.expand(2.0).intersects(cand_above))
+                || title_rect.is_some_and(|t| t.expand(0.5).intersects(cand_above))
+                || placed_pills
+                    .iter()
+                    .any(|p| p.expand(2.0).intersects(cand_above));
+            let pill = if hits_above {
+                let mut py = top_y + pill_h * 0.5 + 4.0;
+                loop {
+                    let cand = Rect::from_center_size(Pos2::new(px, py), Vec2::new(pill_w, pill_h));
+                    let hits_inside = top_chips.iter().any(|c| c.expand(2.0).intersects(cand))
+                        || inside_y_guard.is_some_and(|g| g.intersects(cand))
+                        || placed_pills.iter().any(|p| p.expand(2.0).intersects(cand));
+                    if !hits_inside || py + pill_h * 1.5 + 4.0 >= first_bot {
+                        break cand;
+                    }
+                    py += pill_h + 3.0;
+                }
+            } else {
+                cand_above
+            };
+            placed_pills.push(pill);
             painter.rect_filled(pill, CornerRadius::same(3), col);
             painter.text(
                 pill.center(),
                 Align2::CENTER_CENTER,
                 cursor.label,
                 FontId::monospace(plot_axis_sz),
-                Color32::from_rgb(16, 18, 24),
+                to_color32(cursor.color.contrasting_text()),
             );
         }
     }
@@ -742,10 +1013,43 @@ fn paint_layout_into_egui(
         );
     }
 
+    if let Some(vis) = drop_visual {
+        let accent = to_color32(pal.cursor_b);
+        if let Some(hr) = vis.highlight_rect {
+            painter.rect(
+                hr,
+                CornerRadius::ZERO,
+                accent.linear_multiply(0.08),
+                Stroke::new(2.5_f32, accent),
+                StrokeKind::Inside,
+            );
+        }
+        if let Some((a, b)) = vis.insert_line {
+            painter.line_segment([a, b], Stroke::new(2.5_f32, accent));
+        }
+        if let Some(bar) = vis.new_pane_bar {
+            painter.rect_filled(bar, CornerRadius::same(2), accent);
+            let badge_galley = painter.layout_no_wrap(
+                "Drop for new pane".to_owned(),
+                FontId::proportional(plot_axis_sz),
+                to_color32(pal.background),
+            );
+            let pill =
+                Rect::from_center_size(bar.center(), badge_galley.size() + Vec2::new(12.0, 4.0));
+            painter.rect_filled(pill, CornerRadius::same(4), accent);
+            painter.galley(
+                pill.min + Vec2::new(6.0, 2.0),
+                badge_galley,
+                to_color32(pal.background),
+            );
+        }
+    }
+
     // Hover crosshair + interpolated value readout
     let over_interactive =
         hovered_pos.is_some_and(|pos| regions.interactive_rects.iter().any(|r| r.contains(pos)));
     if !over_interactive
+        && drop_visual.is_none()
         && state.box_zoom_start.is_none()
         && let (Some(hx), Some(pos)) = (hovered_x, hovered_pos)
         && let (Some(first), Some(last)) = (layout.panes.first(), layout.panes.last())
@@ -829,6 +1133,40 @@ fn paint_layout_into_egui(
             painter.galley(tip_min + pad, galley, to_color32(pal.text));
         }
     }
+}
+
+fn paint_drag_ghost(
+    ui: &egui::Ui,
+    label: &str,
+    copy: bool,
+    pos: Pos2,
+    accent: Color32,
+    bg: Color32,
+    fg: Color32,
+) {
+    let painter = ui.ctx().layer_painter(LayerId::new(
+        Order::Foreground,
+        egui::Id::new("wf_trace_drag_ghost"),
+    ));
+    let sz = style_size(ui.style(), &egui::TextStyle::Small, 11.0);
+    let text = if copy {
+        format!("+ {label}")
+    } else {
+        label.to_owned()
+    };
+    let galley = painter.layout_no_wrap(text, FontId::monospace(sz), fg);
+    let rect = Rect::from_min_size(
+        pos + Vec2::new(14.0, 14.0),
+        galley.size() + Vec2::new(14.0, 8.0),
+    );
+    painter.rect(
+        rect,
+        CornerRadius::same(4),
+        bg.linear_multiply(0.95),
+        Stroke::new(1.5_f32, accent),
+        StrokeKind::Inside,
+    );
+    painter.galley(rect.min + Vec2::new(7.0, 4.0), galley, fg);
 }
 
 fn paint_styled_polyline(painter: &Painter, pts: &[Pos2], stroke: Stroke, style: LineStyle) {

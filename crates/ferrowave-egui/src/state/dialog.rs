@@ -155,6 +155,7 @@ pub fn apply_axis_dialog(
         AxisDialogKind::AddExpression { pane_idx } => {
             let expr = dlg.expr_draft.trim();
             resolve_trace_signal(plot, expr).map_err(|e| e.to_string())?;
+            state.push_undo_snapshot();
             let mut tr = WaveformTraceConfig::new(expr);
             let lbl = dlg.label_draft.trim();
             if !lbl.is_empty() {
@@ -179,6 +180,15 @@ pub fn apply_axis_dialog(
         } => {
             let expr = dlg.expr_draft.trim();
             resolve_trace_signal(plot, expr).map_err(|e| e.to_string())?;
+            if state
+                .panes
+                .get(pane_idx)
+                .and_then(|p| p.traces.get(trace_idx))
+                .is_none()
+            {
+                return Err("Trace no longer exists.".to_owned());
+            }
+            state.push_undo_snapshot();
             let Some(tr) = state
                 .panes
                 .get_mut(pane_idx)

@@ -53,6 +53,19 @@ pub fn show_axis_form(
     enter: bool,
     width: f32,
 ) -> Option<AxisFormOutcome> {
+    show_axis_form_with_signals(ui, dlg, chrome, sink, enter, width, &[])
+}
+
+/// Draw the form, `width` wide, offering clickable `signals` suggestions for expression inputs.
+pub fn show_axis_form_with_signals(
+    ui: &mut Ui,
+    dlg: &mut AxisEditDialog,
+    chrome: &WaveChrome,
+    sink: &mut dyn ControlSink,
+    enter: bool,
+    width: f32,
+    signals: &[&str],
+) -> Option<AxisFormOutcome> {
     ui.set_width(width);
     let field_w = (width - 20.0).max(160.0);
     let ranged = !matches!(
@@ -99,6 +112,7 @@ pub fn show_axis_form(
         );
         let expr = field(ui, &mut dlg.expr_draft, "v(in) - v(out)", field_w);
         sink.register_rect("waveform.dialog.expr", expr.rect);
+        show_expr_suggestions(ui, &mut dlg.expr_draft, signals);
         ui.add_space(4.0);
         ui.label("Label (optional)");
         field(ui, &mut dlg.label_draft, "From the expression", field_w);
@@ -132,6 +146,57 @@ pub fn show_axis_form(
         outcome = Some(AxisFormOutcome::Cancel);
     }
     outcome
+}
+
+fn show_expr_suggestions(ui: &mut Ui, draft: &mut String, signals: &[&str]) {
+    ui.add_space(3.0);
+    ui.horizontal_wrapped(|ui| {
+        for func in ["db(", "ph(", "d(", "avg("] {
+            if ui.small_button(func.trim_end_matches('(')).clicked() {
+                if draft.trim().is_empty() {
+                    draft.push_str(func);
+                } else {
+                    *draft = format!("{func}{draft})");
+                }
+            }
+        }
+    });
+    if signals.is_empty() {
+        return;
+    }
+    let token = trailing_token(draft).to_owned();
+    let query = token.to_ascii_lowercase();
+    let matches: Vec<&str> = signals
+        .iter()
+        .copied()
+        .filter(|s| query.is_empty() || s.to_ascii_lowercase().contains(&query))
+        .take(6)
+        .collect();
+    if matches.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        for sig in matches {
+            if ui.small_button(sig).clicked() {
+                if token.is_empty() {
+                    draft.push_str(sig);
+                } else {
+                    let prefix_len = draft.len().saturating_sub(token.len());
+                    draft.truncate(prefix_len);
+                    draft.push_str(sig);
+                }
+            }
+        }
+    });
+}
+
+fn trailing_token(draft: &str) -> &str {
+    let split = draft
+        .rfind(|c: char| {
+            !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '(' | ')' | '[' | ']'))
+        })
+        .map_or(0, |idx| idx + 1);
+    draft.get(split..).unwrap_or("").trim_start()
 }
 
 /// Act on a button: apply to `wf`, cancel, or clear the limits. Returns whether the dialog

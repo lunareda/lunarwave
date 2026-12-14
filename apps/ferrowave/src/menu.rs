@@ -108,6 +108,19 @@ pub fn show_menu_bar(app: &FerroWaveApp, ctx: &egui::Context) -> Vec<Command> {
                 );
                 item(ui, &mut out, "Quit", "Ctrl+Q", Command::Quit);
             });
+            let can_undo = app.active_doc().is_some_and(|d| d.wf.can_undo());
+            let can_redo = app.active_doc().is_some_and(|d| d.wf.can_redo());
+            ui.menu_button("Edit", |ui| {
+                item_if(ui, &mut out, can_undo, "Undo", "Ctrl+Z", Command::Undo);
+                item_if(
+                    ui,
+                    &mut out,
+                    can_redo,
+                    "Redo",
+                    "Ctrl+Shift+Z",
+                    Command::Redo,
+                );
+            });
             ui.menu_button("View", |ui| {
                 ui.menu_button("Theme", |ui| {
                     for theme in AppTheme::ALL {
@@ -135,6 +148,26 @@ pub fn show_menu_bar(app: &FerroWaveApp, ctx: &egui::Context) -> Vec<Command> {
                         .small()
                         .weak(),
                 );
+                let mut auto_styles = app.active_doc().is_some_and(|d| d.wf.auto_line_styles);
+                let mut thick = app.active_doc().is_some_and(|d| d.wf.thick_traces);
+                let mut large = app.active_doc().is_some_and(|d| d.wf.large_targets);
+                ui.add_enabled_ui(has_doc, |ui| {
+                    if ui
+                        .checkbox(&mut auto_styles, "Distinguish by line style")
+                        .clicked()
+                    {
+                        out.push(Command::ToggleAutoLineStyles);
+                        ui.close_menu();
+                    }
+                    if ui.checkbox(&mut thick, "Thick traces").clicked() {
+                        out.push(Command::ToggleThickTraces);
+                        ui.close_menu();
+                    }
+                    if ui.checkbox(&mut large, "Large hit targets").clicked() {
+                        out.push(Command::ToggleLargeTargets);
+                        ui.close_menu();
+                    }
+                });
                 ui.separator();
                 let tabs = app.tabs.len() > 1;
                 item_if(ui, &mut out, tabs, "Next tab", "Ctrl+Tab", Command::NextTab);
@@ -157,6 +190,14 @@ pub fn show_menu_bar(app: &FerroWaveApp, ctx: &egui::Context) -> Vec<Command> {
                 }
             });
             ui.menu_button("Help", |ui| {
+                item_if(
+                    ui,
+                    &mut out,
+                    has_doc,
+                    "Keyboard & Mouse Shortcuts",
+                    "?",
+                    Command::ShortcutsHelp,
+                );
                 item(ui, &mut out, "About FerroWave", "", Command::About);
             });
         });

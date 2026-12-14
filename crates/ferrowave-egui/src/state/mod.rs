@@ -2,6 +2,7 @@
 //! State model, theme/Bode options, zoom history, and pane/trace helpers for FerroWave.
 
 pub mod dialog;
+pub mod history;
 pub mod options;
 pub mod overlays;
 pub mod phone;
@@ -13,10 +14,9 @@ use ferrowave::{
 
 use crate::menus::chrome::Placement;
 use crate::state::dialog::AxisEditDialog;
+pub use crate::state::history::ViewHistory;
 pub use crate::state::options::{BodeDisplayMode, WaveformSideTab, WaveformThemeChoice};
 pub use crate::state::overlays::WaveformExtras;
-
-const MAX_ZOOM_HISTORY: usize = 32;
 
 /// Per-trace display configuration inside a [`WaveformPaneConfig`].
 #[derive(Debug, Clone, PartialEq)]
@@ -79,6 +79,8 @@ pub struct WaveformPaneConfig {
     pub bode_mode: BodeDisplayMode,
     /// Traces against X, an X-Y plot, or logic lanes.
     pub mode: PaneMode,
+    /// Relative vertical height share when multiple panes are stacked.
+    pub height_weight: f32,
 }
 
 impl Default for WaveformPaneConfig {
@@ -93,6 +95,7 @@ impl Default for WaveformPaneConfig {
             right_y_tick_step: None,
             bode_mode: BodeDisplayMode::Overlay,
             mode: PaneMode::Analog,
+            height_weight: 1.0,
         }
     }
 }
@@ -128,10 +131,17 @@ pub struct WaveformUiState {
     pub x_scale_override: Option<ScaleMode>,
     pub x_tick_step: Option<f64>,
     pub zoom_history: Vec<ZoomSnapshot>,
+    pub history: ViewHistory,
     pub show_grid: bool,
     pub show_minor_grid: bool,
     pub show_legend: bool,
     pub theme_choice: WaveformThemeChoice,
+    /// Cycle Solid/Dashed/Dotted line styles across traces automatically for color-independent distinction.
+    pub auto_line_styles: bool,
+    /// Render thicker traces and digital lane edges for improved legibility.
+    pub thick_traces: bool,
+    /// Enlarge interactive targets (pills, chips, cursor/divider grab tolerances).
+    pub large_targets: bool,
     pub cursors_enabled: bool,
     pub cursor_a: f64,
     pub cursor_b: f64,
@@ -169,10 +179,14 @@ impl Default for WaveformUiState {
             x_scale_override: None,
             x_tick_step: None,
             zoom_history: Vec::new(),
+            history: ViewHistory::default(),
             show_grid: true,
             show_minor_grid: true,
             show_legend: true,
             theme_choice: WaveformThemeChoice::MatchApp,
+            auto_line_styles: false,
+            thick_traces: false,
+            large_targets: false,
             cursors_enabled: false,
             cursor_a: 0.0,
             cursor_b: 0.0,
@@ -226,31 +240,12 @@ impl WaveformUiState {
 
     /// Push the current X/Y zoom ranges onto the bounded undo stack.
     pub fn push_zoom_snapshot(&mut self) {
-        let snap = ZoomSnapshot {
-            x_range: self.x_range,
-            pane_y_ranges: self
-                .panes
-                .iter()
-                .map(|p| (p.y_range, p.right_y_range))
-                .collect(),
-        };
-        if self.zoom_history.len() >= MAX_ZOOM_HISTORY {
-            self.zoom_history.remove(0);
-        }
-        self.zoom_history.push(snap);
+        self.push_undo_snapshot();
     }
 
     /// Restore the most recent zoom snapshot; returns `true` if one was popped.
     pub fn undo_zoom(&mut self) -> bool {
-        let Some(snap) = self.zoom_history.pop() else {
-            return false;
-        };
-        self.x_range = snap.x_range;
-        for (pane, (yr, ryr)) in self.panes.iter_mut().zip(snap.pane_y_ranges) {
-            pane.y_range = yr;
-            pane.right_y_range = ryr;
-        }
-        true
+        self.undo()
     }
 
     /// Reset X and all pane Y ranges back to autoscale fit (recording a zoom snapshot first).
@@ -290,6 +285,7 @@ impl WaveformUiState {
 
     /// Toggle whether `plot_idx` participates in the multi-corner overlay strip.
     pub fn toggle_overlay_plot(&mut self, plot_idx: usize) {
+        self.push_undo_snapshot();
         if let Some(pos) = self
             .overlay_plot_indices
             .iter()
@@ -342,6 +338,7 @@ impl WaveformUiState {
             self.reset_cursors_to_plot(plot);
         }
         self.reset_all_zoom();
+        self.clear_history();
         Ok(())
     }
 
@@ -435,7 +432,7 @@ impl WaveformUiState {
                 pane.y_range = None;
                 pane.right_y_range = None;
             }
-            self.zoom_history.clear();
+            self.clear_history();
             self.op_show_as_plot = false;
             self.reset_cursors_to_plot(plot);
             self.dataset_revision = Some(revision);
@@ -498,6 +495,7 @@ impl WaveformUiState {
 
     /// Append a new empty pane, select it as active, and return its index.
     pub fn add_empty_pane(&mut self) -> usize {
+        self.push_undo_snapshot();
         self.panes.push(WaveformPaneConfig::default());
         let idx = self.panes.len() - 1;
         self.active_pane_idx = Some(idx);
@@ -535,6 +533,11 @@ impl WaveformUiState {
 
     /// Toggle `expr` with optional display `label` into the active/last or new pane.
     pub fn toggle_trace_with_label(&mut self, expr: &str, label: Option<&str>, new_pane: bool) {
+        self.push_undo_snapshot();
+        self.toggle_trace_with_label_inner(expr, label, new_pane);
+    }
+
+    fn toggle_trace_with_label_inner(&mut self, expr: &str, label: Option<&str>, new_pane: bool) {
         let make_trace = || {
             let mut tr = WaveformTraceConfig::new(expr);
             tr.label = label.map(str::to_owned);
@@ -584,16 +587,31 @@ impl WaveformUiState {
             .position(|p| p.traces.iter().any(|t| t.expr.eq_ignore_ascii_case(expr)));
         match plotted {
             Some(idx) if !new_pane => {
-                if let Some(trace) = self.panes.get_mut(idx).and_then(|pane| {
-                    pane.traces
-                        .iter_mut()
-                        .find(|t| t.expr.eq_ignore_ascii_case(expr))
-                }) {
-                    trace.visible = true;
+                let already_visible = self
+                    .panes
+                    .get(idx)
+                    .and_then(|pane| {
+                        pane.traces
+                            .iter()
+                            .find(|t| t.expr.eq_ignore_ascii_case(expr))
+                    })
+                    .is_some_and(|t| t.visible);
+                if !already_visible {
+                    self.push_undo_snapshot();
+                    if let Some(trace) = self.panes.get_mut(idx).and_then(|pane| {
+                        pane.traces
+                            .iter_mut()
+                            .find(|t| t.expr.eq_ignore_ascii_case(expr))
+                    }) {
+                        trace.visible = true;
+                    }
                 }
                 self.select_pane(idx);
             }
-            _ => self.toggle_trace_with_label(expr, label, new_pane),
+            _ => {
+                self.push_undo_snapshot();
+                self.toggle_trace_with_label_inner(expr, label, new_pane);
+            }
         }
     }
 
@@ -613,6 +631,7 @@ impl WaveformUiState {
 
     /// Add `expr` to its own dedicated stacked pane (even if plotted elsewhere).
     pub fn add_pane_for(&mut self, expr: &str) {
+        self.push_undo_snapshot();
         self.panes.push(WaveformPaneConfig::with_traces(vec![
             WaveformTraceConfig::new(expr),
         ]));
@@ -622,6 +641,7 @@ impl WaveformUiState {
     /// Delete pane at `idx` safely while keeping `active_pane_idx` coherent.
     pub fn delete_pane(&mut self, idx: usize) {
         if idx < self.panes.len() {
+            self.push_undo_snapshot();
             self.panes.remove(idx);
             self.active_pane_idx = if self.panes.is_empty() {
                 None
@@ -635,12 +655,48 @@ impl WaveformUiState {
         }
     }
 
-    /// Reorder pane `idx` up (`delta = -1`) or down (`delta = 1`).
+    /// Reorder pane `from` to index `to`, keeping `active_pane_idx` coherent.
+    pub fn move_pane_to(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.panes.len() || to >= self.panes.len() || from == to {
+            return false;
+        }
+        self.push_undo_snapshot();
+        let pane = self.panes.remove(from);
+        let dest = to.min(self.panes.len());
+        self.panes.insert(dest, pane);
+        if let Some(active) = self.active_pane_idx {
+            self.active_pane_idx = Some(if active == from {
+                dest
+            } else if from < dest && active > from && active <= dest {
+                active - 1
+            } else if dest < from && active >= dest && active < from {
+                active + 1
+            } else {
+                active
+            });
+        }
+        true
+    }
+
+    /// Reset all stacked pane height weights back to equal proportions.
+    pub fn reset_pane_heights(&mut self) {
+        if self
+            .panes
+            .iter()
+            .any(|p| (p.height_weight - 1.0).abs() > 1e-4)
+        {
+            self.push_undo_snapshot();
+            for pane in &mut self.panes {
+                pane.height_weight = 1.0;
+            }
+        }
+    }
     pub fn move_pane(&mut self, idx: usize, delta: isize) {
         let Some(target) = idx.checked_add_signed(delta) else {
             return;
         };
         if idx < self.panes.len() && target < self.panes.len() && idx != target {
+            self.push_undo_snapshot();
             self.panes.swap(idx, target);
             if self.active_pane_idx == Some(idx) {
                 self.active_pane_idx = Some(target);
@@ -652,6 +708,11 @@ impl WaveformUiState {
 
     /// Clear all traces inside pane `idx`, keeping the empty pane ready for new signals.
     pub fn clear_pane(&mut self, idx: usize) {
+        if self.panes.get(idx).is_some_and(|p| {
+            !p.traces.is_empty() || p.y_range.is_some() || p.right_y_range.is_some()
+        }) {
+            self.push_undo_snapshot();
+        }
         if let Some(pane) = self.panes.get_mut(idx) {
             pane.traces.clear();
             pane.y_range = None;
@@ -662,6 +723,13 @@ impl WaveformUiState {
 
     /// Remove trace `trace_idx` from pane `pane_idx`.
     pub fn remove_trace(&mut self, pane_idx: usize, trace_idx: usize) {
+        if self
+            .panes
+            .get(pane_idx)
+            .is_some_and(|p| trace_idx < p.traces.len())
+        {
+            self.push_undo_snapshot();
+        }
         if let Some(pane) = self.panes.get_mut(pane_idx)
             && trace_idx < pane.traces.len()
         {
@@ -671,6 +739,7 @@ impl WaveformUiState {
 
     /// Enable cursors and attach cursor `"A"` or `"B"` to `expr`.
     pub fn attach_cursor(&mut self, cursor_label: &'static str, expr: &str) {
+        self.push_undo_snapshot();
         self.cursors_enabled = true;
         if cursor_label == "A" {
             self.cursor_a_trace = Some(expr.to_owned());

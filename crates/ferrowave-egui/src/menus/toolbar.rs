@@ -8,7 +8,7 @@ use ferrowave::{ScaleMode, WaveformDataset};
 
 use crate::analysis::CursorSnap;
 use crate::analysis::export_csv::{copy_visible_traces_csv, has_visible_traces_csv};
-use crate::interact::keys::{CURSORS_KEY, FIT_KEY, NUDGE_KEYS, UNDO_ZOOM_KEY};
+use crate::interact::keys::{CURSORS_KEY, FIT_KEY, NUDGE_KEYS, REDO_KEY, UNDO_KEY};
 use crate::menus::chrome::ControlSink;
 use crate::menus::controls::menu_button;
 use crate::state::dialog::AxisEditDialog;
@@ -72,21 +72,34 @@ pub fn show_toolbar(
         sink.register_rect("waveform.fit", fit.rect);
         let undo = tool(
             ui,
-            "Undo zoom",
-            &format!("Undo zoom ({UNDO_ZOOM_KEY})"),
+            "Undo",
+            &format!("Undo ({UNDO_KEY})"),
             false,
-            !wf.zoom_history.is_empty(),
+            wf.can_undo(),
         );
         if undo.clicked() {
-            wf.undo_zoom();
+            wf.undo();
         }
         sink.register_rect("waveform.undo_zoom", undo.rect);
+        sink.register_rect("waveform.undo", undo.rect);
+        let redo = tool(
+            ui,
+            "Redo",
+            &format!("Redo ({REDO_KEY})"),
+            false,
+            wf.can_redo(),
+        );
+        if redo.clicked() {
+            wf.redo();
+        }
+        sink.register_rect("waveform.redo", redo.rect);
         let log = match wf.x_scale_override {
             Some(mode) => mode == ScaleMode::Log10,
             None => active_plot.is_some_and(|p| p.default_x_scale == ScaleMode::Log10),
         };
         let log_x = tool(ui, "Log X", "Logarithmic X axis", log, has_data);
         if log_x.clicked() {
+            wf.push_undo_snapshot();
             wf.x_scale_override = Some(if log {
                 ScaleMode::Linear
             } else {
@@ -100,6 +113,11 @@ pub fn show_toolbar(
             ui.checkbox(&mut wf.show_minor_grid, "Minor grid");
             ui.checkbox(&mut wf.show_legend, "Legend");
             ui.checkbox(&mut wf.analysis.show_overview, "Overview strip");
+            ui.separator();
+            if ui.button("Keyboard shortcuts (?)").clicked() {
+                wf.extras.show_shortcuts_help = !wf.extras.show_shortcuts_help;
+                ui.close_menu();
+            }
         });
         sink.register("waveform.grid");
         ui.separator();
@@ -113,6 +131,7 @@ pub fn show_toolbar(
             has_data,
         );
         if cursors.clicked() {
+            wf.push_undo_snapshot();
             wf.cursors_enabled = !wf.cursors_enabled;
             if wf.cursors_enabled
                 && let Some(plot) = active_plot
@@ -121,6 +140,17 @@ pub fn show_toolbar(
             }
         }
         sink.register_rect("waveform.cursors", cursors.rect);
+        let zoom_cur = tool(
+            ui,
+            "Zoom A-B",
+            "Zoom between cursors A and B (Z)",
+            false,
+            has_data && wf.cursors_enabled,
+        );
+        if zoom_cur.clicked() {
+            wf.zoom_to_cursors();
+        }
+        sink.register_rect("waveform.zoom_cursors", zoom_cur.rect);
         let snap = wf.analysis.snap;
         menu_button(ui, "Snap", |ui| {
             for mode in CursorSnap::all() {
@@ -214,7 +244,7 @@ pub fn show_toolbar(
 
         // Look and output
         if options.theme {
-            menu_button(ui, "Theme", |ui| {
+            let theme_resp = menu_button(ui, "Theme", |ui| {
                 for choice in WaveformThemeChoice::all() {
                     if ui
                         .selectable_label(wf.theme_choice == choice, choice.label())
@@ -224,8 +254,12 @@ pub fn show_toolbar(
                         ui.close_menu();
                     }
                 }
+                ui.separator();
+                ui.checkbox(&mut wf.auto_line_styles, "Distinguish by line style");
+                ui.checkbox(&mut wf.thick_traces, "Thick traces");
+                ui.checkbox(&mut wf.large_targets, "Large hit targets");
             });
-            sink.register("waveform.theme");
+            sink.register_rect("waveform.theme", theme_resp.response.rect);
         }
         if let Some(ds) = dataset {
             if options.overlay {

@@ -57,8 +57,9 @@ pub fn process_extra_interactions(
     let local = pos - origin.to_vec2();
     let (char_w, line_h) = note_metrics(font_size);
     let finger = state.phone.on;
+    let grab_px = if state.large_targets { 14.0 } else { GRAB_PX };
     let note_under = note_near(&layout.notes, local.x, local.y, char_w, line_h, finger);
-    let y_cursor_under = y_cursor_at(layout, local);
+    let y_cursor_under = y_cursor_at(layout, local, grab_px);
 
     if response.double_clicked()
         && let Some(idx) = note_under
@@ -76,13 +77,15 @@ pub fn process_extra_interactions(
             .input(|i| i.pointer.press_origin())
             .map_or(local, |p| p - origin.to_vec2());
         if let Some(idx) = note_near(&layout.notes, pressed.x, pressed.y, char_w, line_h, finger) {
+            state.begin_drag_undo();
             state.extras.dragging_note = Some(idx);
             state.extras.note_grab_offset = layout
                 .notes
                 .iter()
                 .find(|n| n.source == idx)
                 .map_or(Vec2::ZERO, |n| Pos2::new(n.x_px, n.y_px) - pressed);
-        } else if let Some(label) = y_cursor_at(layout, pressed) {
+        } else if let Some(label) = y_cursor_at(layout, pressed, grab_px) {
+            state.begin_drag_undo();
             state.extras.dragging_y_cursor = Some(label);
         }
     }
@@ -94,6 +97,7 @@ pub fn process_extra_interactions(
         }
         if response.drag_stopped() {
             state.extras.dragging_y_cursor = None;
+            state.end_drag_undo();
         }
         return true;
     }
@@ -106,6 +110,7 @@ pub fn process_extra_interactions(
         }
         if response.drag_stopped() {
             state.extras.dragging_note = None;
+            state.end_drag_undo();
         }
         return true;
     }
@@ -183,14 +188,14 @@ fn seed_y_cursors(
 }
 
 /// The label of the horizontal cursor under `local`, in plot pixels.
-fn y_cursor_at(layout: &PlotLayout, local: Pos2) -> Option<&'static str> {
+fn y_cursor_at(layout: &PlotLayout, local: Pos2, grab_px: f32) -> Option<&'static str> {
     layout.panes.iter().find_map(|pane| {
         let inside = local.x >= pane.rect.x && local.x <= pane.rect.right();
         inside
             .then(|| {
                 pane.y_cursors
                     .iter()
-                    .find(|c| (c.y_px - local.y).abs() <= GRAB_PX)
+                    .find(|c| (c.y_px - local.y).abs() <= grab_px)
                     .map(|c| c.label)
             })
             .flatten()
@@ -320,6 +325,16 @@ pub fn show_note_editor(
         return;
     }
     if edit.lost_focus() {
+        let trimmed = text.trim();
+        let changed = !trimmed.is_empty()
+            && state
+                .analysis
+                .notes
+                .get(idx)
+                .is_some_and(|n| n.text != trimmed);
+        if changed {
+            state.push_undo_snapshot();
+        }
         if let Some(n) = state.analysis.notes.get_mut(idx) {
             n.set_text(&text);
         }
