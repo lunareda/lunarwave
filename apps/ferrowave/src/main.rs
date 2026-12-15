@@ -56,14 +56,25 @@ fn fail(message: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// The FerroWave mark for the window and the task bar, drawn from the FerroEDA brand SVG.
+/// `None` (the system's default icon) if it cannot be decoded.
+fn window_icon() -> Option<egui::IconData> {
+    const PNG: &[u8] = include_bytes!("../assets/icon-256.png");
+    eframe::icon_data::from_png_bytes(PNG).ok()
+}
+
 fn run_window(files: Vec<std::path::PathBuf>) -> ExitCode {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("FerroWave")
+        .with_app_id("ferrowave")
+        .with_inner_size([1200.0, 780.0])
+        .with_min_inner_size([480.0, 320.0])
+        .with_drag_and_drop(true);
+    if let Some(icon) = window_icon() {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("FerroWave")
-            .with_app_id("ferrowave")
-            .with_inner_size([1200.0, 780.0])
-            .with_min_inner_size([480.0, 320.0])
-            .with_drag_and_drop(true),
+        viewport,
         ..Default::default()
     };
     let result = eframe::run_native(
