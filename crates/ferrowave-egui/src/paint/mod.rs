@@ -397,6 +397,20 @@ pub fn paint_waveform_canvas(
     }
 }
 
+/// One legend chip: where it is, which trace it names, and the text shown (a long name is
+/// shortened in the middle; `full` keeps it for the hover text).
+struct LegendChip {
+    rect: Rect,
+    ui_pane_idx: usize,
+    trace_idx: usize,
+    poly_idx: usize,
+    text: String,
+    full: Option<String>,
+}
+
+/// Chips for a pane's traces, right-aligned from the top-right corner and wrapping onto more
+/// rows, so that every trace keeps a chip even with long names across many corners
+/// (issue #18: a single row dropped the first entries off the left edge).
 fn compute_legend_chips(
     painter: &Painter,
     pane_rect: Rect,
@@ -405,31 +419,87 @@ fn compute_legend_chips(
     map: Option<&PaneMapping>,
     plot_axis_sz: f32,
     large_targets: bool,
-) -> Vec<(Rect, usize, usize, usize)> {
-    let mut chips = Vec::new();
-    let mut lx = pane_rect.right() - 8.0;
-    let ly = pane_rect.top() + 8.0;
+) -> Vec<LegendChip> {
     let chip_h = (plot_axis_sz + if large_targets { 10.0 } else { 6.0 }).max(16.0);
     let extra_w = if large_targets { 22.0 } else { 18.0 };
-    for (poly_idx, poly) in pane.polylines.iter().enumerate().rev() {
-        let galley = painter.layout_no_wrap(
-            poly.label.clone(),
+    let char_w = painter
+        .layout_no_wrap(
+            "n".to_owned(),
             FontId::monospace(plot_axis_sz),
             Color32::TRANSPARENT,
-        );
-        let w = galley.size().x + extra_w;
-        lx -= w;
-        if lx < pane_rect.left() + 60.0 {
+        )
+        .size()
+        .x
+        .max(1.0);
+    let labels: Vec<&str> = pane.polylines.iter().map(|p| p.label.as_str()).collect();
+    layout_legend(&labels, pane_rect, char_w, chip_h, extra_w)
+        .into_iter()
+        .map(|(rect, poly_idx, text, full)| LegendChip {
+            rect,
+            ui_pane_idx,
+            trace_idx: map
+                .and_then(|m| m.trace_indices.get(poly_idx).copied())
+                .unwrap_or(poly_idx),
+            poly_idx,
+            text,
+            full,
+        })
+        .collect()
+}
+
+/// Where each label's chip goes: `(rect, label index, text shown, full text if shortened)`,
+/// laid out from the right, last label first, wrapping to new rows; the legend stops at half
+/// the pane's height.
+fn layout_legend(
+    labels: &[&str],
+    pane_rect: Rect,
+    char_w: f32,
+    chip_h: f32,
+    extra_w: f32,
+) -> Vec<(Rect, usize, String, Option<String>)> {
+    let mut out = Vec::new();
+    let right = pane_rect.right() - 8.0;
+    let left = pane_rect.left() + 8.0;
+    let mut lx = right;
+    let mut ly = pane_rect.top() + 8.0;
+    // A chip is at most most of the pane wide.
+    let max_chars = (((right - left) * 0.8 - extra_w) / char_w).floor().max(8.0) as usize;
+    let bottom = pane_rect.top() + (pane_rect.height() * 0.5).max(chip_h + 8.0);
+    for (idx, label) in labels.iter().enumerate().rev() {
+        let (text, full) = elide_middle(label, max_chars);
+        let w = text.chars().count() as f32 * char_w + extra_w;
+        if lx - w < left && lx < right {
+            lx = right;
+            ly += chip_h + 4.0;
+        }
+        if ly + chip_h > bottom {
             break;
         }
-        let chip = Rect::from_min_size(Pos2::new(lx, ly - 2.0), Vec2::new(w, chip_h));
-        let t_idx = map
-            .and_then(|m| m.trace_indices.get(poly_idx).copied())
-            .unwrap_or(poly_idx);
-        chips.push((chip, ui_pane_idx, t_idx, poly_idx));
+        lx -= w;
+        out.push((
+            Rect::from_min_size(Pos2::new(lx, ly - 2.0), Vec2::new(w, chip_h)),
+            idx,
+            text,
+            full,
+        ));
         lx -= 6.0;
     }
-    chips
+    out
+}
+
+/// `label` shortened to `max_chars` by cutting out its middle, and the full label when it was
+/// shortened.
+fn elide_middle(label: &str, max_chars: usize) -> (String, Option<String>) {
+    let count = label.chars().count();
+    if count <= max_chars || max_chars < 5 {
+        return (label.to_owned(), None);
+    }
+    let keep = max_chars - 1;
+    let head = keep.div_ceil(2);
+    let tail = keep - head;
+    let start: String = label.chars().take(head).collect();
+    let end: String = label.chars().skip(count - tail).collect();
+    (format!("{start}…{end}"), Some(label.to_owned()))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -490,7 +560,7 @@ fn collect_hit_regions(
 
         // Legend chip hit rects
         if layout.show_legend {
-            for (chip, p_idx, t_idx, _) in compute_legend_chips(
+            for chip in compute_legend_chips(
                 painter,
                 pane_rect,
                 pane,
@@ -499,8 +569,10 @@ fn collect_hit_regions(
                 plot_axis_sz,
                 state.large_targets,
             ) {
-                regions.legend_chips.push((chip, p_idx, t_idx));
-                regions.interactive_rects.push(chip);
+                regions
+                    .legend_chips
+                    .push((chip.rect, chip.ui_pane_idx, chip.trace_idx));
+                regions.interactive_rects.push(chip.rect);
             }
         }
 
@@ -730,13 +802,21 @@ fn paint_layout_into_egui(
                 plot_axis_sz,
                 state.large_targets,
             );
-            for (chip, _, t_idx, poly_idx) in chips {
+            for legend_chip in chips {
+                let LegendChip {
+                    rect: chip,
+                    trace_idx: t_idx,
+                    poly_idx,
+                    text,
+                    full,
+                    ..
+                } = legend_chip;
                 let Some(poly) = pane.polylines.get(poly_idx) else {
                     continue;
                 };
                 let col = to_color32(poly.color);
                 let galley = painter.layout_no_wrap(
-                    poly.label.clone(),
+                    text,
                     FontId::monospace(plot_axis_sz),
                     to_color32(pal.text),
                 );
@@ -780,6 +860,31 @@ fn paint_layout_into_egui(
                     galley,
                     to_color32(pal.text),
                 );
+                // The whole name of a shortened chip while the pointer is on it.
+                if hovered && let Some(full) = full {
+                    let tip = painter.layout_no_wrap(
+                        full,
+                        FontId::monospace(plot_axis_sz),
+                        to_color32(pal.text),
+                    );
+                    let x = (chip.right() - tip.size().x - 6.0).max(pane_rect.left() + 2.0);
+                    let tip_rect = Rect::from_min_size(
+                        Pos2::new(x, chip.bottom() + 2.0),
+                        tip.size() + Vec2::new(6.0, 4.0),
+                    );
+                    painter.rect(
+                        tip_rect,
+                        CornerRadius::same(3),
+                        to_color32(pal.background),
+                        Stroke::new(0.5_f32, to_color32(pal.border)),
+                        StrokeKind::Inside,
+                    );
+                    painter.galley(
+                        tip_rect.min + Vec2::new(3.0, 2.0),
+                        tip,
+                        to_color32(pal.text),
+                    );
+                }
             }
         }
 
@@ -1204,5 +1309,43 @@ fn paint_styled_polyline(painter: &Painter, pts: &[Pos2], stroke: Stroke, style:
                 dist += seg_len;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod legend_tests {
+    use super::*;
+
+    /// Issue #18: six long PDK current names across three corners all keep a chip inside the
+    /// pane, on several rows, the longest shortened in the middle.
+    #[test]
+    fn long_legend_entries_wrap_and_stay_inside_the_pane() {
+        let names: Vec<String> = ["tt", "ff", "ss"]
+            .iter()
+            .flat_map(|c| {
+                [
+                    format!("i(@m.xm1.msky130_fd_pr__nfet_g5v0d10v5[id]) [{c}]"),
+                    format!("-i(v1) [{c}]"),
+                ]
+            })
+            .collect();
+        let labels: Vec<&str> = names.iter().map(String::as_str).collect();
+        let pane = Rect::from_min_size(Pos2::new(60.0, 20.0), Vec2::new(520.0, 400.0));
+        let chips = layout_legend(&labels, pane, 7.0, 16.0, 18.0);
+        assert_eq!(chips.len(), labels.len());
+        assert!(chips.iter().all(|(r, ..)| pane.contains_rect(*r)));
+        let rows: std::collections::BTreeSet<i32> =
+            chips.iter().map(|(r, ..)| r.top() as i32).collect();
+        assert!(rows.len() > 1);
+
+        let narrow = Rect::from_min_size(Pos2::ZERO, Vec2::new(200.0, 400.0));
+        let one = layout_legend(&labels[..1], narrow, 7.0, 16.0, 18.0);
+        let (rect, _, text, full) =
+            one.first()
+                .cloned()
+                .unwrap_or((Rect::NOTHING, 0, String::new(), None));
+        assert!(narrow.contains_rect(rect));
+        assert!(text.contains('…'));
+        assert_eq!(full.as_deref(), labels.first().copied());
     }
 }

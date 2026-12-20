@@ -59,6 +59,11 @@
   added to a dataset; grouping lanes into a bus orders the bits by the index in their names
   (`d[3]`, `d3`, `d_3`, `v(d3)`, highest first, bus named `d[3:0]`) and keeps the order on screen
   for other names, with "Reverse Bit Order" in the menu. FerroSchem takes them as tag `v0.3.1`.
+- Viewer fixes from FerroSchem desktop testing (2026-12-20, workspace version 0.4.1, tagged
+  `v0.4.1`): long legend entries wrap onto rows no taller than half the pane and long names are
+  shortened in the middle with the full name on hover (`paint/mod.rs`); the Cursors tab lists
+  every overlaid plot (each corner of a corner run) instead of the first; `1/ΔX` is shown only on
+  a time axis (`analysis/drawer.rs`).
 - Accessibility and waveform ergonomics pass (2026-12-14, workspace version 0.4.0, tagged
   `v0.4.0`):
   - **Phase 1 (Unified Undo/Redo & Drag-and-Drop):** `state/history.rs` (`ViewHistory` with

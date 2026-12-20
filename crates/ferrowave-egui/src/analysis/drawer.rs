@@ -91,18 +91,28 @@ pub fn show_cursors_tab(
         return;
     };
     let x_unit = plot.x_signal().map_or("", |s| s.unit.as_str());
-    let owned: Vec<(String, String, Vec<f64>)> = trace_names(wf)
-        .into_iter()
-        .filter_map(|expr| {
-            let (txs, ys, unit) = real_trace(plot, &expr)?;
-            (txs.len() == xs.len()).then_some((expr, unit, ys))
-        })
-        .collect();
-    let refs: Vec<(&str, &str, &[f64])> = owned
-        .iter()
-        .map(|(n, u, y)| (n.as_str(), u.as_str(), y.as_slice()))
-        .collect();
-    let readout = evaluate_cursors(&xs, &refs, wf.cursor_a, wf.cursor_b);
+    // Overlaid corners: one row per trace and corner, as in the readout above the plot.
+    let overlay = wf.effective_overlay_plots(ctx.dataset).len() > 1;
+    let readout = match overlay
+        .then(|| crate::analysis::readouts::cursor_readout(wf, ctx.dataset))
+        .flatten()
+    {
+        Some(readout) => readout,
+        None => {
+            let owned: Vec<(String, String, Vec<f64>)> = trace_names(wf)
+                .into_iter()
+                .filter_map(|expr| {
+                    let (txs, ys, unit) = real_trace(plot, &expr)?;
+                    (txs.len() == xs.len()).then_some((expr, unit, ys))
+                })
+                .collect();
+            let refs: Vec<(&str, &str, &[f64])> = owned
+                .iter()
+                .map(|(n, u, y)| (n.as_str(), u.as_str(), y.as_slice()))
+                .collect();
+            evaluate_cursors(&xs, &refs, wf.cursor_a, wf.cursor_b)
+        }
+    };
     let font = small_mono_font_id(ui);
     let mut lines = format!(
         "A   {}\nB   {}\nΔX  {}",
@@ -110,13 +120,12 @@ pub fn show_cursors_tab(
         format_si(readout.cursor_b, x_unit, 4),
         format_si(readout.delta_x, x_unit, 4),
     );
-    if let Some(inv) = readout.inv_delta_x {
-        let unit = if x_unit.eq_ignore_ascii_case("s") {
-            "Hz"
-        } else {
-            ""
-        };
-        lines.push_str(&format!("\n1/ΔX {}", format_si(inv, unit, 4)));
+    // A frequency only means something across time; over a voltage or other sweep it is left
+    // out, as in the readout above the plot (issue #19).
+    if let Some(inv) = readout.inv_delta_x
+        && x_unit.eq_ignore_ascii_case("s")
+    {
+        lines.push_str(&format!("\n1/ΔX {}", format_si(inv, "Hz", 4)));
     }
     ui.label(
         RichText::new(lines)
