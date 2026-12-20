@@ -44,6 +44,7 @@ pub fn show_menu_bar(app: &FerroWaveApp, ctx: &egui::Context) -> Vec<Command> {
     let has_doc = app.active_doc().is_some();
     egui::TopBottomPanel::top("ferrowave.menu_bar").show(ctx, |ui| {
         egui::menu::bar(ui, |ui| {
+            crate::brand::mark(ui, 16.0);
             ui.menu_button("File", |ui| {
                 item(ui, &mut out, "Open...", "Ctrl+O", Command::OpenDialog);
                 ui.add_enabled_ui(!app.settings.recent.is_empty(), |ui| {
@@ -295,7 +296,10 @@ pub fn show_about(app: &mut FerroWaveApp, ctx: &egui::Context) {
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
-            ui.heading(format!("FerroWave {}", env!("CARGO_PKG_VERSION")));
+            ui.horizontal(|ui| {
+                crate::brand::mark(ui, 40.0);
+                ui.heading(format!("FerroWave {}", env!("CARGO_PKG_VERSION")));
+            });
             ui.label("A viewer for circuit simulation waveforms, from the FerroEDA project.");
             ui.separator();
             ui.label(RichText::new(crate::LEGAL_NOTICE).small());
