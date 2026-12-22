@@ -18,18 +18,20 @@ pub fn visible_traces_csv(dataset: &WaveformDataset, wf: &WaveformUiState) -> Op
         if !tr.visible || columns.iter().any(|(n, _)| *n == tr.expr) {
             continue;
         }
-        if let Some((txs, ys, _)) = real_trace(plot, &tr.expr)
+        let Ok(sig) = resolve_trace_signal(plot, &tr.expr) else {
+            continue;
+        };
+        if let SignalData::Complex(values) = &sig.data {
+            if values.len() == xs.len() {
+                let mag = values.iter().map(|c| c.magnitude_db()).collect();
+                let phase = values.iter().map(|c| c.phase_deg()).collect();
+                columns.push((format!("|{}| (dB)", tr.expr), mag));
+                columns.push((format!("\u{2220}{} (deg)", tr.expr), phase));
+            }
+        } else if let Some((txs, ys, _)) = real_trace(plot, &tr.expr)
             && txs.len() == xs.len()
         {
             columns.push((tr.expr.clone(), ys));
-        } else if let Ok(sig) = resolve_trace_signal(plot, &tr.expr)
-            && let SignalData::Complex(values) = &sig.data
-            && values.len() == xs.len()
-        {
-            let mag = values.iter().map(|c| c.magnitude_db()).collect();
-            let phase = values.iter().map(|c| c.phase_deg()).collect();
-            columns.push((format!("|{}| (dB)", tr.expr), mag));
-            columns.push((format!("\u{2220}{} (deg)", tr.expr), phase));
         }
     }
     if columns.is_empty() {

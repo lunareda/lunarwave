@@ -313,15 +313,15 @@ impl PlotTheme {
                 cursor_a: PlotColor::rgb(250, 189, 47),
                 cursor_b: PlotColor::rgb(131, 165, 152),
                 // Bright warm hues, each well clear of the dark background
-                // and of the two cursor colours.
+                // and of the two cursor colours. The first ones are the furthest apart.
                 trace_colors: [
-                    PlotColor::rgb(142, 192, 124), // aqua green
+                    PlotColor::rgb(106, 196, 222), // sky
                     PlotColor::rgb(254, 128, 25),  // orange
-                    PlotColor::rgb(125, 174, 163), // soft blue
+                    PlotColor::rgb(142, 192, 124), // aqua green
                     PlotColor::rgb(251, 73, 52),   // red
                     PlotColor::rgb(211, 134, 155), // mauve
                     PlotColor::rgb(184, 187, 38),  // olive green
-                    PlotColor::rgb(106, 196, 222), // sky
+                    PlotColor::rgb(125, 174, 163), // soft blue
                     PlotColor::rgb(254, 172, 140), // peach
                 ],
             },
@@ -336,15 +336,16 @@ impl PlotTheme {
                 text_muted: PlotColor::rgb(102, 92, 84),
                 cursor_a: PlotColor::rgb(181, 118, 20),
                 cursor_b: PlotColor::rgb(7, 102, 120),
-                // Deep hues that keep their contrast on the cream background.
+                // Deep hues that keep their contrast on the cream background; the first ones
+                // are the furthest apart, since most plots show two or three traces.
                 trace_colors: [
-                    PlotColor::rgb(7, 102, 120),   // teal blue
+                    PlotColor::rgb(37, 99, 235),   // blue
                     PlotColor::rgb(175, 58, 3),    // burnt orange
                     PlotColor::rgb(66, 123, 88),   // green
                     PlotColor::rgb(157, 0, 6),     // red
                     PlotColor::rgb(143, 63, 113),  // plum
                     PlotColor::rgb(121, 116, 14),  // olive
-                    PlotColor::rgb(37, 99, 235),   // blue
+                    PlotColor::rgb(7, 102, 120),   // teal
                     PlotColor::rgb(124, 111, 100), // warm grey
                 ],
             },

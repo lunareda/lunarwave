@@ -143,7 +143,8 @@ pub struct WaveformAnalysis {
     pub view_restored: bool,
 }
 
-/// The X values and real samples of `expr` in `plot`.
+/// `expr` in `plot` as one curve (X, Y, unit), the way its pane draws it: a complex (AC) trace is
+/// its magnitude in dB.
 #[must_use]
 pub fn real_trace(plot: &Plot, expr: &str) -> Option<(Vec<f64>, Vec<f64>, String)> {
     let xs = plot.x_values()?;
@@ -161,7 +162,32 @@ pub fn real_trace(plot: &Plot, expr: &str) -> Option<(Vec<f64>, Vec<f64>, String
                 .collect();
             Some((xs, ys, sig.unit))
         }
-        SignalData::Complex(_) => None,
+        SignalData::Complex(values) => {
+            let ys = values.iter().map(|c| c.magnitude_db()).collect();
+            Some((xs, ys, "dB".to_owned()))
+        }
+    }
+}
+
+/// What the cursors read on a signal shown as `name`, as (label, unit, values): the curve
+/// itself, or the magnitude and the phase of a complex (AC) one.
+#[must_use]
+pub fn cursor_curves(name: &str, data: &SignalData, unit: &str) -> Vec<(String, String, Vec<f64>)> {
+    match data {
+        SignalData::Real(ys) => vec![(name.to_owned(), unit.to_owned(), ys.clone())],
+        SignalData::Digital(_) => Vec::new(),
+        SignalData::Complex(values) => vec![
+            (
+                format!("|{name}|"),
+                "dB".to_owned(),
+                values.iter().map(|c| c.magnitude_db()).collect(),
+            ),
+            (
+                format!("\u{2220}{name}"),
+                "deg".to_owned(),
+                values.iter().map(|c| c.phase_deg()).collect(),
+            ),
+        ],
     }
 }
 
@@ -244,6 +270,13 @@ impl WaveformAnalysis {
         if !fresh {
             let result = self.spectrum.trace.as_deref().and_then(|expr| {
                 let plot = dataset.plots.get(plot_idx)?;
+                // An AC trace is a spectrum already.
+                if matches!(
+                    resolve_trace_signal(plot, expr).ok()?.data,
+                    SignalData::Complex(_)
+                ) {
+                    return None;
+                }
                 let (xs, ys, _) = real_trace(plot, expr)?;
                 let range = self.spectrum.use_cursors.then_some(cursors);
                 compute_spectrum(&xs, &ys, range, self.spectrum.window)

@@ -2,10 +2,16 @@
 //! Side panel tabs for cursors, saved measurements, the spectrum and notes.
 
 use egui::{RichText, Stroke, Vec2};
-use ferrowave::{MeasureKind, SpectrumWindow, WaveformDataset, evaluate_cursors, format_si};
+use ferrowave::{
+    MeasureKind, SignalData, SpectrumWindow, WaveformDataset, evaluate_cursors, format_si,
+    resolve_trace_signal,
+};
 
 use crate::analysis::export_csv::measurements_csv;
-use crate::analysis::{ActiveCursor, CursorSnap, MeasureRow, NoteAnchor, real_trace};
+use crate::analysis::readouts::has_slope;
+use crate::analysis::{
+    ActiveCursor, CursorSnap, MeasureRow, MeasureValue, NoteAnchor, cursor_curves, real_trace,
+};
 use crate::menus::chrome::ControlSink;
 use crate::menus::chrome::WaveChrome;
 use crate::menus::controls::Select;
@@ -102,9 +108,15 @@ pub fn show_cursors_tab(
             let owned: Vec<(String, String, Vec<f64>)> = trace_names(wf)
                 .into_iter()
                 .filter_map(|expr| {
-                    let (txs, ys, unit) = real_trace(plot, &expr)?;
-                    (txs.len() == xs.len()).then_some((expr, unit, ys))
+                    let sig = resolve_trace_signal(plot, &expr).ok()?;
+                    if matches!(sig.data, SignalData::Digital(_)) {
+                        let (_, ys, unit) = real_trace(plot, &expr)?;
+                        return Some(vec![(expr, unit, ys)]);
+                    }
+                    Some(cursor_curves(&expr, &sig.data, &sig.unit))
                 })
+                .flatten()
+                .filter(|(_, _, ys)| ys.len() == xs.len())
                 .collect();
             let refs: Vec<(&str, &str, &[f64])> = owned
                 .iter()
@@ -147,16 +159,19 @@ pub fn show_cursors_tab(
                 } else {
                     format!("{}/{x_unit}", tr.unit)
                 };
+                let mut values = format!(
+                    "A   {}\nB   {}\nΔY  {}",
+                    show(tr.value_a, &tr.unit),
+                    show(tr.value_b, &tr.unit),
+                    show(tr.delta_y, &tr.unit),
+                );
+                if has_slope(&tr.unit) {
+                    values.push_str(&format!("\nΔY/ΔX {}", show(tr.slope, &slope_unit)));
+                }
                 ui.label(
-                    RichText::new(format!(
-                        "A   {}\nB   {}\nΔY  {}\nΔY/ΔX {}",
-                        show(tr.value_a, &tr.unit),
-                        show(tr.value_b, &tr.unit),
-                        show(tr.delta_y, &tr.unit),
-                        show(tr.slope, &slope_unit),
-                    ))
-                    .font(font.clone())
-                    .color(theme.text_muted),
+                    RichText::new(values)
+                        .font(font.clone())
+                        .color(theme.text_muted),
                 );
             }
         });
@@ -171,6 +186,7 @@ pub fn show_measure_tab(
 ) {
     crate::paint::text::ensure_text_styles(ui);
     let theme = ctx.theme;
+    let top = ui.cursor().top();
     let names = trace_names(wf);
     let width = (ctx.width - 16.0).max(80.0);
     if let Some(mut draft) = wf.analysis.draft.take() {
@@ -259,31 +275,42 @@ pub fn show_measure_tab(
         return;
     }
     let font = small_mono_font_id(ui);
+    let line = |value: &MeasureValue| {
+        let text = value
+            .value
+            .map_or_else(|| "—".to_owned(), |v| format_si(v, &value.unit, 4));
+        let line = match &value.corner {
+            Some(c) => format!("{c}: {text}"),
+            None => text,
+        };
+        RichText::new(line)
+            .font(font.clone())
+            .color(theme.text_primary)
+    };
     let mut remove = None;
+    // The list takes what the parts above it and the button below leave of the panel.
+    let used = ui.cursor().top() - top;
+    let below = ui.spacing().interact_size.y + ui.spacing().item_spacing.y * 2.0;
+    let list_height = (ctx.height - used - below).max(40.0);
     egui::ScrollArea::vertical()
         .id_salt("waveform_measure_table")
-        .max_height((ctx.height - 120.0).max(40.0))
+        .max_height(list_height)
         .show(ui, |ui| {
             for (idx, (row, values)) in wf.analysis.measurements.iter().zip(&results).enumerate() {
                 ui.horizontal(|ui| {
                     heading(ui, theme, &format!("{} of {}", row.kind.label(), row.trace));
+                    // One result fits beside its name, so that a low panel shows it.
+                    if let [only] = values.as_slice()
+                        && only.corner.is_none()
+                    {
+                        ui.label(line(only));
+                    }
                     if ui.small_button("×").on_hover_text("Remove").clicked() {
                         remove = Some(idx);
                     }
                 });
-                for value in values {
-                    let text = value
-                        .value
-                        .map_or_else(|| "—".to_owned(), |v| format_si(v, &value.unit, 4));
-                    let line = match &value.corner {
-                        Some(c) => format!("{c}: {text}"),
-                        None => text,
-                    };
-                    ui.label(
-                        RichText::new(line)
-                            .font(font.clone())
-                            .color(theme.text_primary),
-                    );
+                for value in values.iter().filter(|v| v.corner.is_some()) {
+                    ui.label(line(value));
                 }
             }
         });

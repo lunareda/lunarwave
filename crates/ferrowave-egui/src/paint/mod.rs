@@ -729,19 +729,37 @@ fn paint_layout_into_egui(
             }
         }
 
+        // With the labels inside the pane, the legend chips, then the title, then the tick
+        // labels have first call on the room, so that none is drawn over another.
+        let mut taken: Vec<Rect> = if layout.labels_inside && layout.show_legend {
+            let ui_pane_idx = mappings.get(lp_idx).map_or(lp_idx, |m| m.ui_pane_idx);
+            regions
+                .legend_chips
+                .iter()
+                .filter(|(_, pane_idx, _)| *pane_idx == ui_pane_idx)
+                .map(|(rect, ..)| *rect)
+                .collect()
+        } else {
+            Vec::new()
+        };
         if let Some(title) = &pane.title {
             let y = if layout.labels_inside {
                 pane_rect.top() + 4.0
             } else {
                 pane_rect.top() - 15.0
             };
-            painter.text(
-                Pos2::new(pane_rect.left() + 6.0, y),
-                Align2::LEFT_TOP,
-                title,
+            let galley = painter.layout_no_wrap(
+                title.clone(),
                 FontId::proportional(plot_pane_title_sz),
-                to_color32(pal.text_muted),
+                muted,
             );
+            let rect = Rect::from_min_size(Pos2::new(pane_rect.left() + 6.0, y), galley.size());
+            if !taken.iter().any(|t| t.intersects(rect)) {
+                painter.galley(rect.min, galley, muted);
+                if layout.labels_inside {
+                    taken.push(rect);
+                }
+            }
         }
 
         let pane_painter = painter.with_clip_rect(pane_rect);
@@ -772,6 +790,9 @@ fn paint_layout_into_egui(
                 let sz = galley.size();
                 let pos = Pos2::new(pane_rect.left() + 4.0, origin.y + yt.pos - 1.0 - sz.y);
                 let pill = Rect::from_min_size(pos - Vec2::new(2.0, 1.0), sz + Vec2::new(4.0, 2.0));
+                if taken.iter().any(|t| t.intersects(pill)) {
+                    continue;
+                }
                 painter.rect_filled(pill, CornerRadius::same(2), tick_bg);
                 painter.galley(pos, galley, muted);
             }
@@ -785,6 +806,9 @@ fn paint_layout_into_egui(
                     );
                     let pill =
                         Rect::from_min_size(pos - Vec2::new(2.0, 1.0), sz + Vec2::new(4.0, 2.0));
+                    if taken.iter().any(|t| t.intersects(pill)) {
+                        continue;
+                    }
                     painter.rect_filled(pill, CornerRadius::same(2), tick_bg);
                     painter.galley(pos, galley, muted);
                 }

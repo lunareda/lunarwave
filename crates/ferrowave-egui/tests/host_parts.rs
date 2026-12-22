@@ -6,6 +6,9 @@ use std::error::Error;
 use std::path::PathBuf;
 
 use egui::{Pos2, RawInput, Rect, Vec2};
+use ferrowave::MeasureKind;
+use ferrowave_egui::analysis::MeasureRow;
+use ferrowave_egui::analysis::readouts::cursor_readout;
 use ferrowave_egui::analysis::side_panel::{SIDE_TABS, show_side_panel};
 use ferrowave_egui::analysis::signals::{group_by_hierarchy, hierarchy_of, leaf_name};
 use ferrowave_egui::menus::chrome::NoControls;
@@ -68,5 +71,55 @@ fn every_side_tab_and_the_toolbar_draw_on_real_files() -> TestResult {
             assert_eq!(wf.sidebar_tab, tab);
         }
     }
+    Ok(())
+}
+
+/// Cursors and measurements used to show nothing at all on an AC result.
+#[test]
+fn cursors_and_measurements_read_ac_traces() -> TestResult {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/raw");
+    let dataset = parse_raw_bytes(&std::fs::read(dir.join("rlc_ac_binary.raw"))?)?;
+    let mut wf = WaveformUiState::default();
+    wf.reconcile_dataset(&dataset, 1);
+    let trace = wf
+        .panes
+        .iter()
+        .flat_map(|p| p.traces.iter())
+        .map(|t| t.expr.clone())
+        .next()
+        .ok_or("no trace shown")?;
+
+    let readout = cursor_readout(&wf, &dataset).ok_or("no cursor readout")?;
+    let units: Vec<&str> = readout.traces.iter().map(|t| t.unit.as_str()).collect();
+    assert_eq!(units.get(..2), Some(&["dB", "deg"][..]));
+    assert!(readout.traces.iter().all(|t| t.value_a.is_some()));
+
+    wf.analysis
+        .add_measurement(MeasureRow::new(MeasureKind::Max, trace));
+    let results = wf.analysis.results(&dataset, 1, &[0], (0.0, 0.0));
+    let max = results.first().and_then(|r| r.first()).ok_or("no result")?;
+    assert_eq!(max.unit, "dB");
+    assert!(max.value.is_some_and(f64::is_finite));
+    Ok(())
+}
+
+/// A new result showed the first three voltages of the file: supplies and nodes inside
+/// subcircuits, and often not the output.
+#[test]
+fn a_new_result_shows_outputs_before_supplies_and_inner_nodes() -> TestResult {
+    let raw = "Title: t\nPlotname: Transient Analysis\nFlags: real\nNo. Variables: 7\n\
+               No. Points: 2\nVariables:\n\t0\ttime\ttime\n\t1\tv(vcc)\tvoltage\n\
+               \t2\tv(vee)\tvoltage\n\t3\tv(vin)\tvoltage\n\t4\tv(x1.n1)\tvoltage\n\
+               \t5\tv(vfb)\tvoltage\n\t6\tv(vout)\tvoltage\nValues:\n\
+               0\t0\n\t5\n\t-5\n\t0\n\t0\n\t0\n\t0\n1\t1\n\t5\n\t-5\n\t1\n\t1\n\t1\n\t2\n";
+    let dataset = parse_raw_bytes(raw.as_bytes())?;
+    let mut wf = WaveformUiState::default();
+    wf.reconcile_dataset(&dataset, 1);
+    let shown: Vec<&str> = wf
+        .panes
+        .iter()
+        .flat_map(|p| p.traces.iter().map(|t| t.expr.as_str()))
+        .collect();
+    assert_eq!(shown, ["v(vin)", "v(vfb)", "v(vout)"]);
     Ok(())
 }

@@ -100,3 +100,8 @@ real window: native file dialogs, drag and drop, window title and saving setting
 ## Later
 - The app in a browser (plan step 6 lists a web build as later).
 - "Open in FerroWave" from FerroSchem.
+- Fixes from FerroSchem's pre-release test (2026-12-22), not released yet: cursors, measurements
+  and CSV read AC traces in dB and degrees; phase is drawn dashed; a new result shows outputs and
+  changing nets before supplies and inner nodes (`state/default_traces.rs`); on phones nothing is
+  drawn under the legend; the first colours of the warm themes are easier to tell apart. Next: a
+  tag, then the pin in FerroSchem.

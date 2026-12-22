@@ -8,11 +8,12 @@ use ferrowave::{
     evaluate_multi_plot_cursors, format_si, resolve_trace_signal,
 };
 
+use crate::analysis::cursor_curves;
 use crate::menus::chrome::WaveChrome;
 use crate::paint::text::{section_heading_style, small_mono_font_id};
 use crate::state::WaveformUiState;
 
-/// The cursor values of every real trace shown, across the overlaid corners when there are
+/// The cursor values of every analog trace shown (magnitude and phase for AC), across the overlaid corners when there are
 /// several. `None` when the active plot has no X axis.
 #[must_use]
 pub fn cursor_readout(wf: &WaveformUiState, dataset: &WaveformDataset) -> Option<CursorReadout> {
@@ -28,10 +29,11 @@ pub fn cursor_readout(wf: &WaveformUiState, dataset: &WaveformDataset) -> Option
                 if let Some(src) = dataset.plots.get(p_idx)
                     && let Some(xs) = src.x_values()
                     && let Ok(sig) = resolve_trace_signal(src, &tr.expr)
-                    && let SignalData::Real(ys) = sig.data
                 {
-                    let label = format!("{} [{}]", tr.display_name(), src.display_label(p_idx));
-                    owned.push((label, sig.unit, xs, ys));
+                    let corner = src.display_label(p_idx);
+                    for (name, unit, ys) in cursor_curves(tr.display_name(), &sig.data, &sig.unit) {
+                        owned.push((format!("{name} [{corner}]"), unit, xs.clone(), ys));
+                    }
                 }
             }
         }
@@ -44,11 +46,9 @@ pub fn cursor_readout(wf: &WaveformUiState, dataset: &WaveformDataset) -> Option
     let xs = plot.x_values()?;
     let mut owned: Vec<(String, String, Vec<f64>)> = Vec::new();
     for tr in wf.panes.iter().flat_map(|p| p.traces.iter()) {
-        if let Ok(sig) = resolve_trace_signal(plot, &tr.expr)
-            && let SignalData::Real(ys) = sig.data
-            && ys.len() == xs.len()
-        {
-            owned.push((tr.display_name().to_owned(), sig.unit, ys));
+        if let Ok(sig) = resolve_trace_signal(plot, &tr.expr) {
+            let curves = cursor_curves(tr.display_name(), &sig.data, &sig.unit);
+            owned.extend(curves.into_iter().filter(|(_, _, ys)| ys.len() == xs.len()));
         }
     }
     let refs: Vec<(&str, &str, &[f64])> = owned
@@ -58,8 +58,14 @@ pub fn cursor_readout(wf: &WaveformUiState, dataset: &WaveformDataset) -> Option
     Some(evaluate_cursors(&xs, &refs, wf.cursor_a, wf.cursor_b))
 }
 
-/// One wrapping line of cursor values above the plot: A, B, their distance, and up to three
-/// traces (six across corners).
+/// Whether ΔY/ΔX means something for a curve in `unit`. A Bode curve runs over decades, so its
+/// change per hertz does not.
+pub(crate) fn has_slope(unit: &str) -> bool {
+    !matches!(unit, "dB" | "deg")
+}
+
+/// One wrapping line of cursor values above the plot: A, B, their distance, and up to four
+/// curves (six across corners).
 pub fn show_cursor_readout(
     wf: &WaveformUiState,
     ui: &mut Ui,
@@ -96,15 +102,18 @@ pub fn show_cursor_readout(
                     .color(chrome.accent),
             );
         }
-        let max_traces = if multi_corner { 6 } else { 3 };
+        let max_traces = if multi_corner { 6 } else { 4 };
         for tr in readout.traces.iter().take(max_traces) {
             if let (Some(va), Some(vb), Some(dy)) = (tr.value_a, tr.value_b, tr.delta_y) {
-                let slope = tr.slope.map_or_else(String::new, |m| {
-                    format!(
-                        " slope={}",
-                        format_si(m, &format!("{}/{x_unit}", tr.unit), 3)
-                    )
-                });
+                let slope =
+                    tr.slope
+                        .filter(|_| has_slope(&tr.unit))
+                        .map_or_else(String::new, |m| {
+                            format!(
+                                " slope={}",
+                                format_si(m, &format!("{}/{x_unit}", tr.unit), 3)
+                            )
+                        });
                 ui.label(
                     RichText::new(format!(
                         "{} [A={} B={} Δ={}{slope}]",

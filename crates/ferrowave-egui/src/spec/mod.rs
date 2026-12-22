@@ -3,8 +3,8 @@
 
 use ferrowave::{
     LineStyle, MAX_PLOT_DIM, MIN_PLOT_DIM, NoteSpec, PaneMode, PaneSpec, Plot, PlotColor, PlotSpec,
-    PlotTheme, SweepFamily, ThemePalette, TraceSpec, WaveformDataset, YCursorSpec,
-    resolve_trace_signal, sweep_family, value_at_x,
+    PlotTheme, SignalData, SweepFamily, ThemePalette, TraceProjection, TraceSpec, WaveformDataset,
+    YCursorSpec, resolve_trace_signal, sweep_family, value_at_x,
 };
 
 use crate::analysis::{NoteAnchor, real_trace};
@@ -253,7 +253,11 @@ pub fn build_active_plot_spec_with_map(
                     ph.label = Some(format!("∠{} (deg)", entry.label));
                     ph.color = Some(entry.color);
                     ph.line_width = entry.line_width;
-                    ph.line_style = entry.line_style;
+                    // Phase shares the magnitude's colour, so a solid trace keeps the overlay's
+                    // dashes: they are all that tells the two curves apart.
+                    if entry.line_style != LineStyle::Solid {
+                        ph.line_style = entry.line_style;
+                    }
                     ph.visible = entry.visible;
                     ph.plot_index = entry.plot_index;
                     traces.push(ph);
@@ -467,9 +471,20 @@ fn note_specs(state: &WaveformUiState, plot: Option<&Plot>, panes: &[PaneSpec]) 
                     p.mode == PaneMode::Analog
                         && p.traces.iter().any(|t| t.visible && t.signal == *expr)
                 });
-                let y = plot
-                    .and_then(|p| real_trace(p, expr))
-                    .and_then(|(xs, ys, _)| value_at_x(&xs, &ys, *x));
+                // In a phase pane the note sits on the phase, everywhere else on the curve itself.
+                let on_phase = pane
+                    .and_then(|i| panes.get(i))
+                    .and_then(|p| p.traces.iter().find(|t| t.visible && t.signal == *expr))
+                    .is_some_and(|t| t.projection == TraceProjection::PhaseDeg);
+                let y = plot.and_then(|p| {
+                    let (xs, ys, _) = real_trace(p, expr)?;
+                    let phase = || match resolve_trace_signal(p, expr).ok()?.data {
+                        SignalData::Complex(cs) => Some(cs.iter().map(|c| c.phase_deg()).collect()),
+                        _ => None,
+                    };
+                    let ys = on_phase.then(phase).flatten().unwrap_or(ys);
+                    value_at_x(&xs, &ys, *x)
+                });
                 out.push(NoteSpec {
                     text: note.text.clone(),
                     pane: pane.filter(|_| y.is_some()).unwrap_or(usize::MAX),

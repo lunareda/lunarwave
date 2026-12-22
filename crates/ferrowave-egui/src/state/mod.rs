@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! State model, theme/Bode options, zoom history, and pane/trace helpers for FerroWave.
 
+mod default_traces;
 pub mod dialog;
 pub mod history;
 pub mod options;
@@ -439,25 +440,12 @@ impl WaveformUiState {
         }
     }
 
-    /// Seed up to 3 sensible non-X voltage/first signals from `plot`.
+    /// Start with the signals that say most about `plot`: up to three voltages, outputs first.
     pub fn seed_default_traces(&mut self, plot: &Plot) {
-        let mut selected: Vec<WaveformTraceConfig> = plot
-            .signals
-            .iter()
-            .skip(1)
-            .filter(|s| s.name.to_ascii_lowercase().starts_with("v("))
-            .take(3)
-            .map(|s| WaveformTraceConfig::new(s.name.clone()))
+        let selected: Vec<WaveformTraceConfig> = default_traces::default_trace_names(plot)
+            .into_iter()
+            .map(WaveformTraceConfig::new)
             .collect();
-        if selected.is_empty() {
-            selected = plot
-                .signals
-                .iter()
-                .skip(1)
-                .take(3)
-                .map(|s| WaveformTraceConfig::new(s.name.clone()))
-                .collect();
-        }
         self.panes.clear();
         if !selected.is_empty() {
             self.panes.push(WaveformPaneConfig::with_traces(selected));
