@@ -59,6 +59,11 @@
   added to a dataset; grouping lanes into a bus orders the bits by the index in their names
   (`d[3]`, `d3`, `d_3`, `v(d3)`, highest first, bus named `d[3:0]`) and keeps the order on screen
   for other names, with "Reverse Bit Order" in the menu. FerroSchem takes them as tag `v0.3.1`.
+- Fixes from FerroSchem's pre-release test (2026-12-22, workspace version 0.4.3, tagged
+  `v0.4.3`): cursors, measurements and CSV read AC traces in dB and degrees; phase is drawn
+  dashed; a new result shows outputs and changing nets before supplies and inner nodes
+  (`state/default_traces.rs`); on phones nothing is drawn under the legend; the first colours of
+  the warm themes are easier to tell apart.
 - FerroWave mark in the app (2026-12-20, workspace version 0.4.2, tagged `v0.4.2`): the mark from
   the FerroEDA brand file `ferrowave.svg` is drawn as shapes (`apps/ferrowave/src/brand.rs`) at the
   left of the menu bar and beside the About heading, as FerroSchem now draws it on its Start page
@@ -100,8 +105,3 @@ real window: native file dialogs, drag and drop, window title and saving setting
 ## Later
 - The app in a browser (plan step 6 lists a web build as later).
 - "Open in FerroWave" from FerroSchem.
-- Fixes from FerroSchem's pre-release test (2026-12-22), not released yet: cursors, measurements
-  and CSV read AC traces in dB and degrees; phase is drawn dashed; a new result shows outputs and
-  changing nets before supplies and inner nodes (`state/default_traces.rs`); on phones nothing is
-  drawn under the legend; the first colours of the warm themes are easier to tell apart. Next: a
-  tag, then the pin in FerroSchem.

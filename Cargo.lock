@@ -1115,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "ferrowave"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1124,7 +1124,7 @@ dependencies = [
 
 [[package]]
 name = "ferrowave-app"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "eframe",
  "egui",
@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "ferrowave-egui"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "egui",
  "ferrowave",
@@ -1153,7 +1153,7 @@ dependencies = [
 
 [[package]]
 name = "ferrowave-fst"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "ferrowave",
  "ferrowave-vcd",
@@ -1165,7 +1165,7 @@ dependencies = [
 
 [[package]]
 name = "ferrowave-raw"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "ferrowave",
  "serde",
@@ -1174,7 +1174,7 @@ dependencies = [
 
 [[package]]
 name = "ferrowave-vcd"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "ferrowave",
  "thiserror 2.0.21",
@@ -4120,7 +4120,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.4.2"
+version = "0.4.3"
 
 [[package]]
 name = "yoke"
