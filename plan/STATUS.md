@@ -99,6 +99,28 @@ the crates, the program and the names on screen. Other projects already used the
 saved as `NAME.raw.ferrowave.json` still opens and is saved again as `NAME.raw.ferrosignal.json`.
 The app starts with fresh settings and an empty list of recent files. FerroSchem needs tag `v0.5.0`.
 
+## Usability and panning fixes (2026-12-25)
+- **Panning and zooming (FerroSchem issue 36):** unlocked X panning past the full dataset span and
+  immediate Y panning (including Bode phase right axis) without requiring a prior zoom; added
+  `Right-drag` (matching FerroSchem and FerroLayout; stationary right-click still opens the context
+  menu) and `Space + drag` alongside `Alt/Option + drag` and middle-drag, plus `Grab` cursor feedback,
+  mid-drag pan takeover, and `Esc` to cancel box-zoom. Trackpad two-finger scroll now locks to its
+  dominant axis so horizontal swipes pan X cleanly without zooming; wheel zoom uses symmetric
+  exponential steps and supports right Y-axis zoom when hovering the right axis.
+- **Shortcuts, cursors, and Signal Browser:** fixed `Shift + +` (`+` on QWERTY) to zoom X rather
+  than Y (Y zoom is `Alt + +/-` or `Shift + =/-`), placed newly enabled A/B cursors at 25% / 75% of
+  the visible range when zoomed in, kept hidden traces as dimmed legend chips so one click restores
+  them, fixed `/` filter `Up/Down + Enter` toggling in the Signal Browser, added legend chip focus
+  with `Delete`/`Backspace` trace removal (undoable via `Cmd/Ctrl+Z`), guarded plot keys when
+  the axis dialog or shortcuts help is open, and updated shortcuts help with macOS `Cmd`/`Option`
+  labels.
+- **Standalone app:** put `"All supported files"` first in Open dialogs (`.raw`, `.vcd`, `.fst`),
+  added `Ctrl+Tab` tab cycling on macOS, enabled Help → Shortcuts with no file open, and kept notes
+  scrollable in the side drawer.
+- *Checked:* `cargo fmt`, `cargo clippy --workspace --all-targets -D warnings`,
+  `cargo test --workspace` (including 3 new regression tests), `cargo xtask` checks (`layers`,
+  `ui-components`, `headers`, `brand-check`). *Not checked:* standalone desktop window by hand.
+
 ## Next (FerroSchem's `plan/ferrowave-split.md`)
 Every step of the split is built: FerroSchem's step 9 (its `wave.load` command on tag `v0.3.0`)
 is on FerroSchem's branch `feat/wave-load-vcd-fst`, waiting for Loki before it merges. Nothing in

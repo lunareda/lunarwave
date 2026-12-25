@@ -414,9 +414,10 @@ fn show_pane_context_menu(
         .clicked()
     {
         state.push_undo_snapshot();
-        state.cursors_enabled = !state.cursors_enabled;
         if state.cursors_enabled {
-            state.reset_cursors_to_plot(plot);
+            state.cursors_enabled = false;
+        } else {
+            state.enable_cursors(plot);
         }
         ui.close_menu();
     }

@@ -104,34 +104,41 @@ pub fn show_signal_browser(
         .iter()
         .flat_map(|(_, m)| m.iter().copied())
         .collect();
-    if filter_focused && !ordered.is_empty() {
-        let (down, up, enter, shift) = ui.input_mut(|i| {
+    // egui's single-line TextEdit surrenders focus on Enter, so `filter.lost_focus()` is true on
+    // that frame rather than `filter.has_focus()`.
+    let enter_on_filter =
+        (filter_focused || filter.lost_focus()) && ui.input(|i| i.key_pressed(Key::Enter));
+    let mut highlight_moved = false;
+    if (filter_focused || enter_on_filter) && !ordered.is_empty() {
+        let (down, up, shift) = ui.input_mut(|i| {
             (
                 i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
                 i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
-                i.key_pressed(Key::Enter),
                 i.modifiers.shift,
             )
         });
         if down {
             wf.extras.signal_highlight = (wf.extras.signal_highlight + 1) % ordered.len();
+            highlight_moved = true;
         } else if up {
             wf.extras.signal_highlight = wf
                 .extras
                 .signal_highlight
                 .checked_sub(1)
                 .unwrap_or(ordered.len() - 1);
+            highlight_moved = true;
         }
-        if enter && let Some(&picked) = ordered.get(wf.extras.signal_highlight) {
+        if enter_on_filter && let Some(&picked) = ordered.get(wf.extras.signal_highlight) {
             let digital = plot.digital_traces().any(|t| t.name == picked);
             if digital {
                 wf.toggle_digital_trace(picked, shift);
             } else {
                 wf.toggle_trace(picked, shift);
             }
+            filter.request_focus();
         }
     }
-    let highlighted_name = filter_focused
+    let highlighted_name = (filter_focused || enter_on_filter)
         .then(|| ordered.get(wf.extras.signal_highlight).copied())
         .flatten();
 
@@ -144,7 +151,7 @@ pub fn show_signal_browser(
                 if group.is_empty() {
                     for name in members {
                         let hl = highlighted_name == Some(name);
-                        signal_row(wf, ui, sink, plot, name, hl);
+                        signal_row(wf, ui, sink, plot, name, hl, hl && highlight_moved);
                     }
                 } else {
                     egui::CollapsingHeader::new(group)
@@ -153,7 +160,7 @@ pub fn show_signal_browser(
                         .show(ui, |ui| {
                             for name in members {
                                 let hl = highlighted_name == Some(name);
-                                signal_row(wf, ui, sink, plot, name, hl);
+                                signal_row(wf, ui, sink, plot, name, hl, hl && highlight_moved);
                             }
                         });
                 }
@@ -168,6 +175,7 @@ fn signal_row(
     plot: &Plot,
     name: &str,
     highlighted: bool,
+    scroll_into_view: bool,
 ) {
     // A digital trace read from a dump shows only in logic lanes.
     let digital = plot.digital_traces().any(|t| t.name == name);
@@ -181,6 +189,9 @@ fn signal_row(
             ));
         if highlighted {
             resp = resp.highlight();
+            if scroll_into_view {
+                resp.scroll_to_me(None);
+            }
         }
         if resp.drag_started_by(egui::PointerButton::Primary)
             && let Some(pos) = ui

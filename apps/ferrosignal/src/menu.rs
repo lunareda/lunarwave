@@ -9,7 +9,7 @@ use crate::settings::AppTheme;
 
 /// The shortcut text shown beside a menu entry.
 fn keys(text: &str) -> String {
-    if cfg!(target_os = "macos") {
+    if cfg!(target_os = "macos") && !text.contains("Tab") {
         text.replace("Ctrl+", "Cmd+")
     } else {
         text.to_owned()
@@ -191,10 +191,9 @@ pub fn show_menu_bar(app: &FerroSignalApp, ctx: &egui::Context) -> Vec<Command> 
                 }
             });
             ui.menu_button("Help", |ui| {
-                item_if(
+                item(
                     ui,
                     &mut out,
-                    has_doc,
                     "Keyboard & Mouse Shortcuts",
                     "?",
                     Command::ShortcutsHelp,

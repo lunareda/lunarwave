@@ -24,7 +24,12 @@ pub fn cursor_readout(wf: &WaveformUiState, dataset: &WaveformDataset) -> Option
     let overlay_plots = wf.effective_overlay_plots(dataset);
     if overlay_plots.len() > 1 {
         let mut owned: Vec<(String, String, Vec<f64>, Vec<f64>)> = Vec::new();
-        for tr in wf.panes.iter().flat_map(|p| p.traces.iter()) {
+        for tr in wf
+            .panes
+            .iter()
+            .flat_map(|p| p.traces.iter())
+            .filter(|t| t.visible)
+        {
             for &p_idx in &overlay_plots {
                 if let Some(src) = dataset.plots.get(p_idx)
                     && let Some(xs) = src.x_values()
@@ -45,7 +50,12 @@ pub fn cursor_readout(wf: &WaveformUiState, dataset: &WaveformDataset) -> Option
     }
     let xs = plot.x_values()?;
     let mut owned: Vec<(String, String, Vec<f64>)> = Vec::new();
-    for tr in wf.panes.iter().flat_map(|p| p.traces.iter()) {
+    for tr in wf
+        .panes
+        .iter()
+        .flat_map(|p| p.traces.iter())
+        .filter(|t| t.visible)
+    {
         if let Ok(sig) = resolve_trace_signal(plot, &tr.expr) {
             let curves = cursor_curves(tr.display_name(), &sig.data, &sig.unit);
             owned.extend(curves.into_iter().filter(|(_, _, ys)| ys.len() == xs.len()));
@@ -146,7 +156,12 @@ pub fn show_stats_tab(
         .max_height((height - 36.0).max(40.0))
         .show(ui, |ui| {
             let mut any = false;
-            for tr in wf.panes.iter().flat_map(|p| p.traces.iter()) {
+            for tr in wf
+                .panes
+                .iter()
+                .flat_map(|p| p.traces.iter())
+                .filter(|t| t.visible)
+            {
                 for &p_idx in &overlay_plots {
                     let Some(src) = dataset.plots.get(p_idx) else {
                         continue;

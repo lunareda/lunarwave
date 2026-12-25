@@ -72,6 +72,13 @@ pub fn show_axis_form_with_signals(
         dlg.kind,
         AxisDialogKind::AddExpression { .. } | AxisDialogKind::EditTrace { .. }
     );
+    let focus_id = ui
+        .id()
+        .with(("axis_form_autofocus", axis_form_title(dlg.kind)));
+    let needs_focus = ui.data(|d| !d.get_temp::<bool>(focus_id).unwrap_or(false));
+    if needs_focus {
+        ui.data_mut(|d| d.insert_temp(focus_id, true));
+    }
     if ranged {
         ui.label(
             RichText::new(
@@ -85,13 +92,19 @@ pub fn show_axis_form_with_signals(
             .num_columns(2)
             .spacing([10.0, 6.0])
             .show(ui, |ui| {
-                for (label, text) in [
+                for (idx, (label, text)) in [
                     ("Min / Bottom:", &mut dlg.min_draft),
                     ("Max / Top:", &mut dlg.max_draft),
                     ("Tick Step:", &mut dlg.step_draft),
-                ] {
+                ]
+                .into_iter()
+                .enumerate()
+                {
                     ui.label(label);
-                    field(ui, text, "auto", short);
+                    let resp = field(ui, text, "auto", short);
+                    if idx == 0 && needs_focus {
+                        resp.request_focus();
+                    }
                     ui.end_row();
                 }
             });
@@ -111,6 +124,9 @@ pub fn show_axis_form_with_signals(
             .color(chrome.text_muted),
         );
         let expr = field(ui, &mut dlg.expr_draft, "v(in) - v(out)", field_w);
+        if needs_focus {
+            expr.request_focus();
+        }
         sink.register_rect("waveform.dialog.expr", expr.rect);
         show_expr_suggestions(ui, &mut dlg.expr_draft, signals);
         ui.add_space(4.0);
@@ -129,11 +145,6 @@ pub fn show_axis_form_with_signals(
             outcome = Some(AxisFormOutcome::Apply);
         }
         sink.register_rect("waveform.dialog.apply", apply.rect);
-        let cancel = ui.button("Cancel");
-        if cancel.clicked() {
-            outcome = Some(AxisFormOutcome::Cancel);
-        }
-        sink.register_rect("waveform.dialog.cancel", cancel.rect);
         if ranged {
             let auto = ui.button("Auto");
             if auto.clicked() {
@@ -141,9 +152,17 @@ pub fn show_axis_form_with_signals(
             }
             sink.register_rect("waveform.dialog.auto", auto.rect);
         }
+        let cancel = ui.button("Cancel");
+        if cancel.clicked() {
+            outcome = Some(AxisFormOutcome::Cancel);
+        }
+        sink.register_rect("waveform.dialog.cancel", cancel.rect);
     });
     if ui.input(|i| i.key_pressed(Key::Escape)) {
         outcome = Some(AxisFormOutcome::Cancel);
+    }
+    if outcome.is_some() {
+        ui.data_mut(|d| d.remove::<bool>(focus_id));
     }
     outcome
 }
@@ -220,6 +239,7 @@ pub fn finish_axis_form(
             dlg.min_draft.clear();
             dlg.max_draft.clear();
             dlg.step_draft.clear();
+            dlg.error = None;
             true
         }
     }

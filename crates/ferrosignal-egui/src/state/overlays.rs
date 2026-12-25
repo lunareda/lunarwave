@@ -76,6 +76,12 @@ pub struct WaveformExtras {
     pub family_pick: Option<usize>,
     /// The results are still arriving: keep the zoom when they change.
     pub live: bool,
+    /// Layout pane latched at the start of a pointer pan drag so vertical panning stays steady.
+    pub pan_pane: Option<usize>,
+    /// Set when Escape cancels an in-progress box-zoom until the primary button is released.
+    pub box_zoom_cancelled: bool,
+    /// Legend trace chip currently focused/selected `(ui_pane_idx, trace_idx)` for Delete removal.
+    pub selected_trace: Option<(usize, usize)>,
 }
 
 /// Most digital traces the first view of a dump shows.

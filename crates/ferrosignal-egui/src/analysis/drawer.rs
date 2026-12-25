@@ -28,7 +28,12 @@ pub struct TabCtx<'a> {
 
 fn trace_names(wf: &WaveformUiState) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for tr in wf.panes.iter().flat_map(|p| p.traces.iter()) {
+    for tr in wf
+        .panes
+        .iter()
+        .flat_map(|p| p.traces.iter())
+        .filter(|t| t.visible)
+    {
         if !out.contains(&tr.expr) {
             out.push(tr.expr.clone());
         }
@@ -486,38 +491,44 @@ pub fn show_notes_tab(
     );
     let mut remove = None;
     let mut commit_text: Option<(usize, String)> = None;
-    for (idx, note) in wf.analysis.notes.iter().enumerate() {
-        let where_ = match &note.anchor {
-            NoteAnchor::Trace { expr, .. } => format!("on {expr}"),
-            NoteAnchor::Point { pane, .. } => format!("pane {}", pane + 1),
-        };
-        ui.label(RichText::new(where_).color(theme.text_muted));
-        ui.horizontal(|ui| {
-            // The text being typed is kept aside until the field loses focus, so spaces
-            // and an emptied field survive while typing.
-            let draft_id = ui.id().with(("note_draft", idx));
-            let mut text = ui
-                .data(|d| d.get_temp::<String>(draft_id))
-                .unwrap_or_else(|| note.text.clone());
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut text)
-                    .margin(crate::menus::controls::INPUT_MARGIN)
-                    .desired_width((width - 28.0).max(60.0)),
-            );
-            if field.changed() {
-                ui.data_mut(|d| d.insert_temp(draft_id, text.clone()));
-            }
-            if field.lost_focus() {
-                if text.trim() != note.text {
-                    commit_text = Some((idx, text));
-                }
-                ui.data_mut(|d| d.remove::<String>(draft_id));
-            }
-            if ui.small_button("×").on_hover_text("Remove").clicked() {
-                remove = Some(idx);
+    egui::ScrollArea::vertical()
+        .id_salt("waveform_notes_list")
+        .max_height((ctx.height - 150.0).max(60.0))
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for (idx, note) in wf.analysis.notes.iter().enumerate() {
+                let where_ = match &note.anchor {
+                    NoteAnchor::Trace { expr, .. } => format!("on {expr}"),
+                    NoteAnchor::Point { pane, .. } => format!("pane {}", pane + 1),
+                };
+                ui.label(RichText::new(where_).color(theme.text_muted));
+                ui.horizontal(|ui| {
+                    // The text being typed is kept aside until the field loses focus, so spaces
+                    // and an emptied field survive while typing.
+                    let draft_id = ui.id().with(("note_draft", idx));
+                    let mut text = ui
+                        .data(|d| d.get_temp::<String>(draft_id))
+                        .unwrap_or_else(|| note.text.clone());
+                    let field = ui.add(
+                        egui::TextEdit::singleline(&mut text)
+                            .margin(crate::menus::controls::INPUT_MARGIN)
+                            .desired_width((width - 28.0).max(60.0)),
+                    );
+                    if field.changed() {
+                        ui.data_mut(|d| d.insert_temp(draft_id, text.clone()));
+                    }
+                    if field.lost_focus() {
+                        if text.trim() != note.text {
+                            commit_text = Some((idx, text));
+                        }
+                        ui.data_mut(|d| d.remove::<String>(draft_id));
+                    }
+                    if ui.small_button("×").on_hover_text("Remove").clicked() {
+                        remove = Some(idx);
+                    }
+                });
             }
         });
-    }
     if let Some((idx, text)) = commit_text {
         wf.push_undo_snapshot();
         if let Some(note) = wf.analysis.notes.get_mut(idx) {

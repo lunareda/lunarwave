@@ -295,6 +295,27 @@ fn show_shortcuts_dialog(ctx: &egui::Context, wf: &mut WaveformUiState, chrome: 
     }
 }
 
+/// Show the shortcuts dialog when opened from the start page (no document active).
+pub fn show_app_shortcuts_dialog(app: &mut FerroSignalApp, ctx: &egui::Context) {
+    if !app.show_shortcuts_help || app.active_doc().is_some() {
+        return;
+    }
+    let chrome = app.settings.theme.chrome();
+    let mut open = true;
+    egui::Window::new("Waveform Shortcuts & Gestures")
+        .id(egui::Id::new("ferrosignal.shortcuts_help"))
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            show_shortcuts_help_contents(ui, &chrome);
+        });
+    if !open || ctx.input(|i| i.key_pressed(Key::Escape)) {
+        app.show_shortcuts_help = false;
+    }
+}
+
 fn show_start_page(
     ui: &mut egui::Ui,
     chrome: &WaveChrome,
@@ -306,8 +327,10 @@ fn show_start_page(
         ui.add_space((ui.available_height() * 0.22).min(160.0));
         ui.heading("FerroSignal");
         ui.label(
-            RichText::new("Open a SPICE results file (.raw) to see its waveforms.")
-                .color(chrome.text_muted),
+            RichText::new(
+                "Open a simulation results file (.raw, .vcd, .fst) to see its waveforms.",
+            )
+            .color(chrome.text_muted),
         );
         ui.add_space(12.0);
         if busy {

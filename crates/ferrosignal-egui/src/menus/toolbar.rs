@@ -132,11 +132,12 @@ pub fn show_toolbar(
         );
         if cursors.clicked() {
             wf.push_undo_snapshot();
-            wf.cursors_enabled = !wf.cursors_enabled;
-            if wf.cursors_enabled
-                && let Some(plot) = active_plot
-            {
-                wf.reset_cursors_to_plot(plot);
+            if wf.cursors_enabled {
+                wf.cursors_enabled = false;
+            } else if let Some(plot) = active_plot {
+                wf.enable_cursors(plot);
+            } else {
+                wf.cursors_enabled = true;
             }
         }
         sink.register_rect("waveform.cursors", cursors.rect);

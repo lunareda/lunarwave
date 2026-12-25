@@ -80,6 +80,8 @@ pub struct FerroSignalApp {
     pub quit_requested: bool,
     /// The About window is open.
     pub show_about: bool,
+    /// The Keyboard & Mouse Shortcuts dialog is open when no document is active.
+    pub show_shortcuts_help: bool,
 }
 
 impl FerroSignalApp {
@@ -121,6 +123,7 @@ impl FerroSignalApp {
             title: String::new(),
             quit_requested: false,
             show_about: false,
+            show_shortcuts_help: false,
         }
     }
 
@@ -230,6 +233,8 @@ impl FerroSignalApp {
             Command::ShortcutsHelp => {
                 if let Some(doc) = self.active_doc_mut() {
                     doc.wf.extras.show_shortcuts_help = !doc.wf.extras.show_shortcuts_help;
+                } else {
+                    self.show_shortcuts_help = !self.show_shortcuts_help;
                 }
             }
             Command::ClearRecent => self.settings.recent.clear(),
@@ -246,7 +251,7 @@ impl FerroSignalApp {
         }
         if FileFormat::detect(&path).is_none() && path.exists() {
             self.warn(format!(
-                "{} is not a file FerroSignal can read. It reads SPICE results (.raw).",
+                "{} is not a file FerroSignal can read. It reads SPICE (.raw), VCD (.vcd) and FST (.fst) results.",
                 path.display()
             ));
             return;
@@ -335,13 +340,13 @@ impl FerroSignalApp {
         if !self.native_dialogs {
             return Vec::new();
         }
-        let mut dialog = rfd::FileDialog::new().set_title("Open simulation results");
+        let mut dialog = rfd::FileDialog::new()
+            .set_title("Open simulation results")
+            .add_filter("All supported files", &all_extensions());
         for format in FileFormat::ALL {
             dialog = dialog.add_filter(format.label(), format.extensions());
         }
-        dialog = dialog
-            .add_filter("All supported files", &all_extensions())
-            .add_filter("All files", &["*"]);
+        dialog = dialog.add_filter("All files", &["*"]);
         if let Some(dir) = self.recent_dir() {
             dialog = dialog.set_directory(dir);
         }
@@ -488,6 +493,14 @@ impl FerroSignalApp {
                 Command::CloseTab(self.active),
             ),
             (
+                KeyboardShortcut::new(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab),
+                Command::PrevTab,
+            ),
+            (
+                KeyboardShortcut::new(Modifiers::CTRL, Key::Tab),
+                Command::NextTab,
+            ),
+            (
                 KeyboardShortcut::new(cmd | Modifiers::SHIFT, Key::Tab),
                 Command::PrevTab,
             ),
@@ -505,6 +518,13 @@ impl FerroSignalApp {
                     .filter(|(shortcut, _)| i.consume_shortcut(shortcut))
                     .map(|(_, command)| command),
             );
+            if !wants_text
+                && self.active_doc().is_none()
+                && (i.consume_key(Modifiers::SHIFT, Key::Slash)
+                    || i.consume_key(Modifiers::NONE, Key::F1))
+            {
+                out.push(Command::ShortcutsHelp);
+            }
         });
         out
     }
@@ -544,6 +564,7 @@ impl FerroSignalApp {
             _ => None,
         }));
         crate::viewer::show_drop_hint(ctx);
+        crate::viewer::show_app_shortcuts_dialog(self, ctx);
         crate::menu::show_about(self, ctx);
 
         for command in commands {

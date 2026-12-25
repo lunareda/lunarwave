@@ -456,28 +456,45 @@ impl WaveformUiState {
 
     /// Position dual A/B cursors at 25% and 75% of `plot`'s X axis.
     pub fn reset_cursors_to_plot(&mut self, plot: &Plot) {
-        let Some(xs) = plot.x_values() else {
+        let Some((lo, hi)) = plot_x_span(plot) else {
             return;
         };
-        let mut lo = f64::INFINITY;
-        let mut hi = f64::NEG_INFINITY;
-        for &x in &xs {
-            if x.is_finite() {
-                lo = lo.min(x);
-                hi = hi.max(x);
-            }
+        let effective_scale = self.x_scale_override.unwrap_or(plot.default_x_scale);
+        self.place_cursors_in_span(lo, hi, effective_scale);
+    }
+
+    /// Enable dual A/B cursors, preserving their positions if already inside the visible X range
+    /// and otherwise placing them at 25% and 75% of the visible view (falling back to full plot).
+    pub fn enable_cursors(&mut self, plot: &Plot) {
+        self.cursors_enabled = true;
+        let effective_scale = self.x_scale_override.unwrap_or(plot.default_x_scale);
+        let visible = self
+            .x_range
+            .filter(|(lo, hi)| lo.is_finite() && hi.is_finite() && hi > lo)
+            .or_else(|| plot_x_span(plot));
+        let Some((lo, hi)) = visible else {
+            return;
+        };
+        let distinct = (self.cursor_a - self.cursor_b).abs() > 1e-18;
+        let in_view = self.cursor_a.is_finite()
+            && self.cursor_b.is_finite()
+            && distinct
+            && ((self.cursor_a >= lo && self.cursor_a <= hi)
+                || (self.cursor_b >= lo && self.cursor_b <= hi));
+        if !in_view {
+            self.place_cursors_in_span(lo, hi, effective_scale);
         }
-        if lo.is_finite() && hi.is_finite() && hi > lo {
-            let effective_scale = self.x_scale_override.unwrap_or(plot.default_x_scale);
-            if effective_scale == ScaleMode::Log10 && lo > 0.0 {
-                let l0 = lo.log10();
-                let l1 = hi.log10();
-                self.cursor_a = 10_f64.powf(l0 + 0.25 * (l1 - l0));
-                self.cursor_b = 10_f64.powf(l0 + 0.75 * (l1 - l0));
-            } else {
-                self.cursor_a = lo + 0.25 * (hi - lo);
-                self.cursor_b = lo + 0.75 * (hi - lo);
-            }
+    }
+
+    fn place_cursors_in_span(&mut self, lo: f64, hi: f64, scale: ScaleMode) {
+        if scale == ScaleMode::Log10 && lo > 0.0 && hi > 0.0 {
+            let l0 = lo.log10();
+            let l1 = hi.log10();
+            self.cursor_a = 10_f64.powf(l0 + 0.25 * (l1 - l0));
+            self.cursor_b = 10_f64.powf(l0 + 0.75 * (l1 - l0));
+        } else {
+            self.cursor_a = lo + 0.25 * (hi - lo);
+            self.cursor_b = lo + 0.75 * (hi - lo);
         }
     }
 
@@ -738,6 +755,19 @@ impl WaveformUiState {
 }
 
 /// Parse a user-entered number with optional SPICE SI suffix (`f`, `p`, `n`, `u`, `m`, `k`, `meg`, `g`, `t`).
+fn plot_x_span(plot: &Plot) -> Option<(f64, f64)> {
+    let xs = plot.x_values()?;
+    let mut lo = f64::INFINITY;
+    let mut hi = f64::NEG_INFINITY;
+    for &x in &xs {
+        if x.is_finite() {
+            lo = lo.min(x);
+            hi = hi.max(x);
+        }
+    }
+    (lo.is_finite() && hi.is_finite() && hi > lo).then_some((lo, hi))
+}
+
 #[must_use]
 pub fn parse_si_number(raw: &str) -> Option<f64> {
     let trimmed = raw.trim();

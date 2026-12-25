@@ -297,3 +297,308 @@ fn overview_strip_edge_resize_and_window_pan_are_undoable() -> TestResult {
     assert!((restored_lo - initial.0).abs() < 1e-9);
     Ok(())
 }
+
+#[test]
+fn space_drag_pans_x_and_y_freely_and_horizontal_scroll_does_not_zoom() -> TestResult {
+    let ds = load_rc()?;
+    let mut wf = WaveformUiState::default();
+    wf.reconcile_dataset(&ds, 1);
+
+    let ctx = egui::Context::default();
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 600.0));
+    let mut canvas_rect = Rect::NOTHING;
+
+    let run = |wf: &mut WaveformUiState, canvas_rect: &mut Rect, events: Vec<Event>| {
+        let input = RawInput {
+            screen_rect: Some(screen),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let out =
+                    paint_waveform_canvas(ui, &ds, wf, PlotTheme::Dark, &WaveChrome::default());
+                *canvas_rect = out.canvas_rect;
+            });
+        });
+    };
+
+    run(&mut wf, &mut canvas_rect, vec![]);
+    let start = canvas_rect.center();
+    let end = start + Vec2::new(80.0, -40.0);
+
+    // Space + primary drag pans both X and autoscaled Y freely right from fit view.
+    run(
+        &mut wf,
+        &mut canvas_rect,
+        vec![
+            key_event(Key::Space, Modifiers::NONE),
+            Event::PointerMoved(start),
+            Event::PointerButton {
+                pos: start,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    run(&mut wf, &mut canvas_rect, vec![Event::PointerMoved(end)]);
+    run(
+        &mut wf,
+        &mut canvas_rect,
+        vec![
+            Event::PointerButton {
+                pos: end,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+            Event::Key {
+                key: Key::Space,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    let (pan_lo, pan_hi) = wf.x_range.ok_or("Space+drag should pan X from fit view")?;
+    assert!(
+        pan_lo < 0.0,
+        "dragging right from fit view should pan past 0 without snapping back: {pan_lo}"
+    );
+    assert!(
+        wf.panes[0].y_range.is_some(),
+        "Space+drag vertically should unlock and pan Y immediately"
+    );
+
+    // A mostly-horizontal trackpad swipe with slight vertical wobble must pan X, not zoom X.
+    let span_before = pan_hi - pan_lo;
+    run(
+        &mut wf,
+        &mut canvas_rect,
+        vec![
+            Event::PointerMoved(start),
+            Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: Vec2::new(40.0, 5.0),
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    let (after_lo, after_hi) = wf.x_range.ok_or("missing x_range after scroll")?;
+    let span_after = after_hi - after_lo;
+    assert!(
+        ((span_after - span_before) / span_before).abs() < 1e-6,
+        "horizontal swipe should not zoom X: before={span_before}, after={span_after}"
+    );
+    assert!(
+        after_lo < pan_lo,
+        "positive horizontal scroll should pan X left"
+    );
+
+    // Right-drag (PointerButton::Secondary) also pans X and Y freely without opening a menu.
+    wf.reset_all_zoom();
+    run(&mut wf, &mut canvas_rect, vec![]);
+    run(
+        &mut wf,
+        &mut canvas_rect,
+        vec![
+            Event::PointerMoved(start),
+            Event::PointerButton {
+                pos: start,
+                button: PointerButton::Secondary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    run(&mut wf, &mut canvas_rect, vec![Event::PointerMoved(end)]);
+    run(
+        &mut wf,
+        &mut canvas_rect,
+        vec![Event::PointerButton {
+            pos: end,
+            button: PointerButton::Secondary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    let (rpan_lo, _) = wf.x_range.ok_or("Right-drag should pan X from fit view")?;
+    assert!(rpan_lo < 0.0, "right-drag should pan past 0: {rpan_lo}");
+    assert!(
+        wf.panes[0].y_range.is_some(),
+        "right-drag vertically should unlock and pan Y"
+    );
+    Ok(())
+}
+
+#[test]
+fn shift_plus_zooms_x_and_enabling_cursors_while_zoomed_stays_in_view() -> TestResult {
+    let ds = load_rc()?;
+    let mut wf = WaveformUiState::default();
+    wf.reconcile_dataset(&ds, 1);
+
+    let ctx = egui::Context::default();
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 600.0));
+    let mut canvas_rect = Rect::NOTHING;
+
+    let run = |wf: &mut WaveformUiState, canvas_rect: &mut Rect, events: Vec<Event>| {
+        let input = RawInput {
+            screen_rect: Some(screen),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let out =
+                    paint_waveform_canvas(ui, &ds, wf, PlotTheme::Dark, &WaveChrome::default());
+                *canvas_rect = out.canvas_rect;
+            });
+        });
+    };
+
+    run(&mut wf, &mut canvas_rect, vec![]);
+    let center = canvas_rect.center();
+
+    // Typing '+' on a standard keyboard arrives as Shift + Key::Plus and must zoom X, not Y.
+    run(
+        &mut wf,
+        &mut canvas_rect,
+        vec![
+            Event::PointerMoved(center),
+            key_event(Key::Plus, Modifiers::SHIFT),
+        ],
+    );
+    assert!(wf.x_range.is_some(), "Shift+Plus must zoom X");
+    assert!(wf.panes[0].y_range.is_none(), "Shift+Plus must not zoom Y");
+
+    // Zoom into a narrow window and enable cursors with 'C': both must spawn inside the view.
+    wf.x_range = Some((0.0005, 0.0010));
+    wf.cursors_enabled = false;
+    run(
+        &mut wf,
+        &mut canvas_rect,
+        vec![
+            Event::PointerMoved(center),
+            key_event(Key::C, Modifiers::NONE),
+        ],
+    );
+    assert!(wf.cursors_enabled);
+    assert!(
+        wf.cursor_a >= 0.0005 && wf.cursor_a <= 0.0010,
+        "cursor A should spawn inside visible X range, got {}",
+        wf.cursor_a
+    );
+    assert!(
+        wf.cursor_b >= 0.0005 && wf.cursor_b <= 0.0010,
+        "cursor B should spawn inside visible X range, got {}",
+        wf.cursor_b
+    );
+    Ok(())
+}
+
+#[test]
+fn signal_browser_enter_toggles_highlighted_signal() -> TestResult {
+    let ds = load_rc()?;
+    let plot = &ds.plots[0];
+    let mut wf = WaveformUiState::default();
+    wf.reconcile_dataset(&ds, 1);
+    wf.panes.clear();
+    wf.extras.focus_signal_filter = true;
+
+    let ctx = egui::Context::default();
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 400.0));
+    let mut run = |events: Vec<Event>| {
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ferrosignal_egui::analysis::signals::show_signal_browser(
+                        &mut wf,
+                        ui,
+                        plot,
+                        &WaveChrome::default(),
+                        &mut NoControls,
+                        360.0,
+                    );
+                });
+            },
+        );
+    };
+
+    run(vec![]);
+    run(vec![key_event(Key::Enter, Modifiers::NONE)]);
+    assert_eq!(
+        wf.total_trace_count(),
+        1,
+        "Enter on focused signal filter should toggle the highlighted signal"
+    );
+    Ok(())
+}
+
+#[test]
+fn clicking_legend_chip_and_pressing_delete_removes_trace_with_undo() -> TestResult {
+    let ds = load_rc()?;
+    let mut wf = WaveformUiState::default();
+    wf.reconcile_dataset(&ds, 1);
+    assert!(wf.panes[0].traces.len() >= 2);
+    let initial_count = wf.panes[0].traces.len();
+
+    let ctx = egui::Context::default();
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 600.0));
+    let mut canvas_rect = Rect::NOTHING;
+
+    let run = |wf: &mut WaveformUiState, canvas_rect: &mut Rect, events: Vec<Event>| {
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let out =
+                        paint_waveform_canvas(ui, &ds, wf, PlotTheme::Dark, &WaveChrome::default());
+                    *canvas_rect = out.canvas_rect;
+                });
+            },
+        );
+    };
+
+    run(&mut wf, &mut canvas_rect, vec![]);
+    // Select trace 0 directly (mirrors clicking its legend chip) and press Delete -> removes it.
+    wf.extras.selected_trace = Some((0, 0));
+    let center = canvas_rect.center();
+    run(
+        &mut wf,
+        &mut canvas_rect,
+        vec![
+            Event::PointerMoved(center),
+            key_event(Key::Delete, Modifiers::NONE),
+        ],
+    );
+    assert_eq!(wf.panes[0].traces.len(), initial_count - 1);
+    assert_eq!(wf.extras.selected_trace, None);
+
+    // Undo restores the removed trace.
+    assert!(wf.undo());
+    assert_eq!(wf.panes[0].traces.len(), initial_count);
+
+    // Backspace also removes a selected legend trace (macOS Delete key sends Backspace).
+    wf.extras.selected_trace = Some((0, 0));
+    run(
+        &mut wf,
+        &mut canvas_rect,
+        vec![
+            Event::PointerMoved(center),
+            key_event(Key::Backspace, Modifiers::NONE),
+        ],
+    );
+    assert_eq!(wf.panes[0].traces.len(), initial_count - 1);
+    Ok(())
+}

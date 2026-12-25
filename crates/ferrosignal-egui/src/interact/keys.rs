@@ -33,7 +33,18 @@ pub fn handle_plot_keys_with_layout(
     layout: Option<&PlotLayout>,
     mappings: &[PaneMapping],
 ) {
-    if !active || ui.ctx().wants_keyboard_input() {
+    if !active || ui.ctx().wants_keyboard_input() || state.axis_dialog.is_some() {
+        return;
+    }
+    if state.extras.show_shortcuts_help {
+        let close = ui.input_mut(|i| {
+            i.consume_key(Modifiers::NONE, Key::Escape)
+                || i.consume_key(Modifiers::SHIFT, Key::Slash)
+                || i.consume_key(Modifiers::NONE, Key::F1)
+        });
+        if close {
+            state.extras.show_shortcuts_help = false;
+        }
         return;
     }
     let (
@@ -42,6 +53,7 @@ pub fn handle_plot_keys_with_layout(
         undo_cmd,
         fit,
         undo_bs,
+        delete_key,
         cursors,
         alt_up,
         alt_down,
@@ -63,6 +75,7 @@ pub fn handle_plot_keys_with_layout(
             i.consume_key(Modifiers::COMMAND, Key::Z),
             i.consume_key(Modifiers::NONE, Key::F),
             i.consume_key(Modifiers::NONE, Key::Backspace),
+            i.consume_key(Modifiers::NONE, Key::Delete),
             i.consume_key(Modifiers::NONE, Key::C),
             i.consume_key(Modifiers::ALT, Key::ArrowUp),
             i.consume_key(Modifiers::ALT, Key::ArrowDown),
@@ -94,12 +107,17 @@ pub fn handle_plot_keys_with_layout(
         help,
     ) = ui.input_mut(|i| {
         (
+            // On standard QWERTY keyboards, typing '+' sends Shift + Key::Plus.
             i.consume_key(Modifiers::NONE, Key::Plus)
+                || i.consume_key(Modifiers::SHIFT, Key::Plus)
                 || i.consume_key(Modifiers::NONE, Key::Equals),
             i.consume_key(Modifiers::NONE, Key::Minus),
-            i.consume_key(Modifiers::SHIFT, Key::Plus)
+            i.consume_key(Modifiers::ALT, Key::Plus)
+                || i.consume_key(Modifiers::ALT | Modifiers::SHIFT, Key::Plus)
+                || i.consume_key(Modifiers::ALT, Key::Equals)
                 || i.consume_key(Modifiers::SHIFT, Key::Equals),
-            i.consume_key(Modifiers::SHIFT, Key::Minus),
+            i.consume_key(Modifiers::ALT, Key::Minus)
+                || i.consume_key(Modifiers::SHIFT, Key::Minus),
             i.consume_key(Modifiers::NONE, Key::OpenBracket)
                 || i.consume_key(Modifiers::NONE, Key::PageUp),
             i.consume_key(Modifiers::NONE, Key::CloseBracket)
@@ -134,19 +152,35 @@ pub fn handle_plot_keys_with_layout(
     let shift = shift_mod || shift_left || shift_right || shift_up || shift_down;
     let alt = alt_mod || alt_up || alt_down;
 
+    let selected_trace = state.extras.selected_trace.filter(|&(p_idx, t_idx)| {
+        state
+            .panes
+            .get(p_idx)
+            .is_some_and(|pane| t_idx < pane.traces.len())
+    });
+    if selected_trace.is_none() {
+        state.extras.selected_trace = None;
+    }
+
     if fit {
         state.reset_all_zoom();
     }
-    if redo_shift || redo_y {
+    if (delete_key || undo_bs)
+        && let Some((pane_idx, trace_idx)) = selected_trace
+    {
+        state.remove_trace(pane_idx, trace_idx);
+        state.extras.selected_trace = None;
+    } else if redo_shift || redo_y {
         state.redo();
     } else if undo_cmd || undo_bs {
         state.undo();
     }
     if cursors {
         state.push_undo_snapshot();
-        state.cursors_enabled = !state.cursors_enabled;
         if state.cursors_enabled {
-            state.reset_cursors_to_plot(plot);
+            state.cursors_enabled = false;
+        } else {
+            state.enable_cursors(plot);
         }
     }
     if pick_a {
@@ -158,6 +192,10 @@ pub fn handle_plot_keys_with_layout(
     if escape {
         state.analysis.placing_note = false;
         state.extras.show_shortcuts_help = false;
+        state.extras.selected_trace = None;
+        if state.box_zoom_start.take().is_some() {
+            state.extras.box_zoom_cancelled = true;
+        }
     }
     if state.cursors_enabled && (left || right || shift_left || shift_right) {
         state.push_gesture_snapshot(now_secs);

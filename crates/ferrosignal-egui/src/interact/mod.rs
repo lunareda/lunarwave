@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Interactive pointer handling for FerroSignal: 2D box zoom (X+Y), middle/Alt/trackpad
+//! Interactive pointer handling for FerroSignal: 2D box zoom (X+Y), middle/Space/Alt/trackpad
 //! pan, cursor-anchored X/Y scroll zoom, direct cursor snapping/dragging, and
 //! zone detection for right-click context menus.
 
@@ -7,7 +7,7 @@ pub mod drag;
 pub mod keys;
 pub mod trace_drag;
 
-use egui::{CursorIcon, PointerButton, Pos2, Rect, Vec2};
+use egui::{CursorIcon, Key, PointerButton, Pos2, Rect, Vec2};
 use ferrosignal::{Plot, PlotLayout, PlotRect, ScaleMode};
 
 use crate::analysis::ActiveCursor;
@@ -97,20 +97,6 @@ fn domain_y_at_screen(
     }
 }
 
-fn full_x_bounds(plot: &Plot, scale: ScaleMode) -> Option<(f64, f64)> {
-    let xs = plot.x_values()?;
-    let mut lo = f64::INFINITY;
-    let mut hi = f64::NEG_INFINITY;
-    for &x in &xs {
-        if !x.is_finite() || (scale == ScaleMode::Log10 && x <= 0.0) {
-            continue;
-        }
-        lo = lo.min(x);
-        hi = hi.max(x);
-    }
-    (lo.is_finite() && hi.is_finite() && hi > lo).then_some((lo, hi))
-}
-
 fn clamp_axis_range(lo: f64, hi: f64, scale: ScaleMode) -> Option<(f64, f64)> {
     if !lo.is_finite() || !hi.is_finite() || hi <= lo {
         return None;
@@ -181,7 +167,21 @@ pub fn process_waveform_interactions(
         process_phone_touch(ui, response, origin, plot, state, layout, mappings, regions);
         return;
     }
-    let (shift_held, alt_held) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
+    let wants_kb = ui.ctx().wants_keyboard_input();
+    let (shift_held, alt_held, space_down, primary_down, esc_pressed) = ui.input(|i| {
+        (
+            i.modifiers.shift,
+            i.modifiers.alt,
+            i.key_down(Key::Space),
+            i.pointer.primary_down(),
+            i.key_pressed(Key::Escape),
+        )
+    });
+    let space_held = !wants_kb && space_down;
+    let pan_mod_held = alt_held || space_held;
+    if !primary_down {
+        state.extras.box_zoom_cancelled = false;
+    }
     let pointer_pos = response
         .interact_pointer_pos()
         .or_else(|| response.hover_pos());
@@ -303,6 +303,7 @@ pub fn process_waveform_interactions(
                     state.toggle_trace_visibility(ui_pane_idx, trace_idx);
                     return;
                 }
+                state.extras.selected_trace = Some((ui_pane_idx, trace_idx));
                 if let Some(expr) = state
                     .panes
                     .get(ui_pane_idx)
@@ -310,11 +311,15 @@ pub fn process_waveform_interactions(
                     .map(|t| t.expr.clone())
                 {
                     let cursor_lbl = if shift_held { "B" } else { "A" };
+                    if !state.cursors_enabled {
+                        state.enable_cursors(plot);
+                    }
                     state.attach_cursor(cursor_lbl, &expr);
                     return;
                 }
             }
         }
+        state.extras.selected_trace = None;
 
         if state.cursors_enabled
             && !regions.interactive_rects.iter().any(|r| r.contains(pos))
@@ -349,7 +354,8 @@ pub fn process_waveform_interactions(
         && let Some(pos) = press_origin
         && !regions.interactive_rects.iter().any(|r| r.contains(pos))
     {
-        if state.cursors_enabled
+        if !pan_mod_held
+            && state.cursors_enabled
             && let Some(hit_cursor) = layout.cursors.iter().find_map(|c| {
                 let cx = origin.x + c.x_px;
                 ((pos.x - cx).abs() <= cursor_grab_px).then_some(c.label)
@@ -357,7 +363,8 @@ pub fn process_waveform_interactions(
         {
             state.begin_drag_undo();
             state.dragging_cursor = Some(hit_cursor);
-        } else if !alt_held
+        } else if !pan_mod_held
+            && !state.extras.box_zoom_cancelled
             && let Some(lp_idx) = layout
                 .panes
                 .iter()
@@ -387,100 +394,124 @@ pub fn process_waveform_interactions(
         return;
     }
 
-    // 3. 2D Box Zoom (X + Y on the started pane).
+    // 3. 2D Box Zoom (X + Y on the started pane); Esc cancels, holding Space/Alt switches to pan.
     if let Some((lp_idx, start)) = state.box_zoom_start {
-        ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
-        if response.drag_stopped() {
-            if let Some(end) = pointer_pos
-                && let Some(pane) = layout.panes.get(lp_idx)
-            {
-                let pane_rect = to_egui_rect(origin, pane.rect);
-                let dx = (end.x - start.x).abs();
-                let dy = (end.y - start.y).abs();
-                if dx >= 6.0 || dy >= 6.0 {
-                    state.push_zoom_snapshot();
-                    if dx >= 6.0
-                        && let (Some(x0), Some(x1)) = (
-                            domain_x_at_screen(start.x, origin.x, layout),
-                            domain_x_at_screen(end.x, origin.x, layout),
-                        )
-                    {
-                        let (lo, hi) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
-                        if let Some(range) = clamp_axis_range(lo, hi, layout.x_scale) {
-                            state.x_range = Some(range);
-                        }
-                    }
-                    if dy >= 6.0
-                        && let Some(map) = mappings.get(lp_idx)
-                        && let Some(ui_pane) = state.panes.get_mut(map.ui_pane_idx)
-                    {
-                        let y0 = domain_y_at_screen(
-                            start.y,
-                            pane_rect,
-                            pane.y_min,
-                            pane.y_max,
-                            pane.y_scale,
-                        );
-                        let y1 = domain_y_at_screen(
-                            end.y,
-                            pane_rect,
-                            pane.y_min,
-                            pane.y_max,
-                            pane.y_scale,
-                        );
-                        if let (Some(a), Some(b)) = (y0, y1) {
-                            let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
-                            if let Some(yr) = clamp_axis_range(lo, hi, pane.y_scale) {
-                                if map.is_phase_pane {
-                                    ui_pane.right_y_range = Some(yr);
-                                } else {
-                                    ui_pane.y_range = Some(yr);
-                                }
+        if esc_pressed {
+            state.box_zoom_start = None;
+            state.extras.box_zoom_cancelled = true;
+            return;
+        }
+        if pan_mod_held && response.dragged_by(PointerButton::Primary) {
+            state.box_zoom_start = None;
+            state.extras.pan_pane = Some(lp_idx);
+        } else {
+            ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+            if response.drag_stopped() {
+                if let Some(end) = pointer_pos
+                    && let Some(pane) = layout.panes.get(lp_idx)
+                {
+                    let pane_rect = to_egui_rect(origin, pane.rect);
+                    let dx = (end.x - start.x).abs();
+                    let dy = (end.y - start.y).abs();
+                    if dx >= 6.0 || dy >= 6.0 {
+                        state.push_zoom_snapshot();
+                        if dx >= 6.0
+                            && let (Some(x0), Some(x1)) = (
+                                domain_x_at_screen(start.x, origin.x, layout),
+                                domain_x_at_screen(end.x, origin.x, layout),
+                            )
+                        {
+                            let (lo, hi) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
+                            if let Some(range) = clamp_axis_range(lo, hi, layout.x_scale) {
+                                state.x_range = Some(range);
                             }
                         }
-                        if map.is_bode_overlay
-                            && let Some(ra) = &pane.right_y
+                        if dy >= 6.0
+                            && let Some(map) = mappings.get(lp_idx)
+                            && let Some(ui_pane) = state.panes.get_mut(map.ui_pane_idx)
                         {
-                            let r0 = domain_y_at_screen(
-                                start.y, pane_rect, ra.y_min, ra.y_max, ra.y_scale,
+                            let y0 = domain_y_at_screen(
+                                start.y,
+                                pane_rect,
+                                pane.y_min,
+                                pane.y_max,
+                                pane.y_scale,
                             );
-                            let r1 = domain_y_at_screen(
-                                end.y, pane_rect, ra.y_min, ra.y_max, ra.y_scale,
+                            let y1 = domain_y_at_screen(
+                                end.y,
+                                pane_rect,
+                                pane.y_min,
+                                pane.y_max,
+                                pane.y_scale,
                             );
-                            if let (Some(a), Some(b)) = (r0, r1) {
+                            if let (Some(a), Some(b)) = (y0, y1) {
                                 let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
-                                if let Some(rr) = clamp_axis_range(lo, hi, ra.y_scale) {
-                                    ui_pane.right_y_range = Some(rr);
+                                if let Some(yr) = clamp_axis_range(lo, hi, pane.y_scale) {
+                                    if map.is_phase_pane {
+                                        ui_pane.right_y_range = Some(yr);
+                                    } else {
+                                        ui_pane.y_range = Some(yr);
+                                    }
+                                }
+                            }
+                            if map.is_bode_overlay
+                                && let Some(ra) = &pane.right_y
+                            {
+                                let r0 = domain_y_at_screen(
+                                    start.y, pane_rect, ra.y_min, ra.y_max, ra.y_scale,
+                                );
+                                let r1 = domain_y_at_screen(
+                                    end.y, pane_rect, ra.y_min, ra.y_max, ra.y_scale,
+                                );
+                                if let (Some(a), Some(b)) = (r0, r1) {
+                                    let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+                                    if let Some(rr) = clamp_axis_range(lo, hi, ra.y_scale) {
+                                        ui_pane.right_y_range = Some(rr);
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                state.box_zoom_start = None;
             }
-            state.box_zoom_start = None;
+            return;
         }
-        return;
     }
 
-    // 4. Middle-drag or Alt+Primary-drag = pan X (and locked Y).
-    let pan_active = response.dragged_by(PointerButton::Middle)
-        || (response.dragged_by(PointerButton::Primary) && alt_held);
+    // 4. Right-drag, Middle-drag, Space+Primary-drag, or Alt+Primary-drag = pan X and Y freely.
+    // Right-click without dragging still opens the zone-aware context menu.
+    let pan_active = response.dragged_by(PointerButton::Secondary)
+        || response.dragged_by(PointerButton::Middle)
+        || (response.dragged_by(PointerButton::Primary) && pan_mod_held);
     if pan_active {
+        if state.extras.pan_pane.is_none() {
+            state.extras.pan_pane = press_origin.and_then(|pos| {
+                layout
+                    .panes
+                    .iter()
+                    .position(|p| to_egui_rect(origin, p.rect).contains(pos))
+            });
+        }
         state.begin_drag_undo();
         let delta = response.drag_delta();
         pan_x_by_pixels(delta.x, plot, state, layout);
         if delta.y.abs() > 0.0
-            && let Some(pos) = pointer_pos
-            && let Some(lp_idx) = layout
-                .panes
-                .iter()
-                .position(|p| to_egui_rect(origin, p.rect).contains(pos))
+            && let Some(lp_idx) = state.extras.pan_pane
         {
             pan_y_by_pixels(delta.y, lp_idx, state, layout, mappings);
         }
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
-    } else if response.drag_stopped() {
-        state.end_drag_undo();
+    } else {
+        if response.drag_stopped() {
+            state.extras.pan_pane = None;
+            state.end_drag_undo();
+        } else if !response.dragged() {
+            state.extras.pan_pane = None;
+        }
+        if response.hovered() && pan_mod_held {
+            ui.ctx().set_cursor_icon(CursorIcon::Grab);
+        }
     }
 
     // 5. Scroll / Pinch = X-zoom (Shift+Scroll = Y-zoom, horizontal trackpad scroll = X-pan).
@@ -507,25 +538,43 @@ fn scroll_zoom(
     {
         let (scroll_delta, pinch, now_secs) =
             ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.time));
-        if (pinch - 1.0).abs() <= 0.002 && !shift_held && scroll_delta.x.abs() > 1.0 {
+        let pinching = (pinch - 1.0).abs() > 0.002;
+        // Dominant-axis lock: a mostly-horizontal two-finger swipe pans X without letting
+        // minor vertical finger wobble overwrite the pan with a simultaneous X-zoom.
+        if !pinching
+            && !shift_held
+            && scroll_delta.x.abs() > 1.0
+            && scroll_delta.x.abs() >= scroll_delta.y.abs()
+        {
             state.push_gesture_snapshot(now_secs);
             pan_x_by_pixels(scroll_delta.x, plot, state, layout);
+            return;
         }
 
-        let zoom_factor = if (pinch - 1.0).abs() > 0.002 {
+        let zoom_factor = if pinching {
             Some((1.0 / f64::from(pinch)).clamp(0.4, 2.5))
         } else if scroll_delta.y.abs() > 0.5 {
-            Some((1.0 - f64::from(scroll_delta.y) * 0.0025).clamp(0.5, 2.0))
+            Some((f64::from(-scroll_delta.y) * 0.0025).exp().clamp(0.5, 2.0))
         } else {
             None
         };
 
         if let Some(factor) = zoom_factor {
-            let y_axis_pane = layout.panes.iter().position(|p| {
+            let left_y_pane = layout.panes.iter().position(|p| {
                 let pr = to_egui_rect(origin, p.rect);
                 hover.x < pr.left() && hover.y >= pr.top() && hover.y <= pr.bottom()
             });
-            if let Some(lp_idx) = y_axis_pane {
+            let right_y_pane = layout.panes.iter().position(|p| {
+                let pr = to_egui_rect(origin, p.rect);
+                p.right_y.is_some()
+                    && hover.x > pr.right()
+                    && hover.y >= pr.top()
+                    && hover.y <= pr.bottom()
+            });
+            if let Some(lp_idx) = right_y_pane {
+                state.push_gesture_snapshot(now_secs);
+                zoom_right_y_at_cursor(hover.y, factor, origin, lp_idx, state, layout, mappings);
+            } else if let Some(lp_idx) = left_y_pane {
                 state.push_gesture_snapshot(now_secs);
                 zoom_y_at_cursor(hover.y, factor, origin, lp_idx, state, layout, mappings);
             } else if shift_held {
@@ -740,7 +789,7 @@ fn phone_tap(
     snap_cursor(state, plot, label);
 }
 
-fn pan_x_by_pixels(dx_px: f32, plot: &Plot, state: &mut WaveformUiState, layout: &PlotLayout) {
+fn pan_x_by_pixels(dx_px: f32, _plot: &Plot, state: &mut WaveformUiState, layout: &PlotLayout) {
     let Some(first_pane) = layout.panes.first() else {
         return;
     };
@@ -753,20 +802,8 @@ fn pan_x_by_pixels(dx_px: f32, plot: &Plot, state: &mut WaveformUiState, layout:
         ScaleMode::Linear => {
             let span = layout.x_max - layout.x_min;
             let shift = frac * span;
-            let mut lo = layout.x_min + shift;
-            let mut hi = layout.x_max + shift;
-            if let Some((full_lo, full_hi)) = full_x_bounds(plot, ScaleMode::Linear) {
-                if lo < full_lo {
-                    let d = full_lo - lo;
-                    lo = full_lo;
-                    hi = (hi + d).min(full_hi);
-                }
-                if hi > full_hi {
-                    let d = hi - full_hi;
-                    hi = full_hi;
-                    lo = (lo - d).max(full_lo);
-                }
-            }
+            let lo = layout.x_min + shift;
+            let hi = layout.x_max + shift;
             if let Some(range) = clamp_axis_range(lo, hi, ScaleMode::Linear) {
                 state.x_range = Some(range);
             }
@@ -802,22 +839,31 @@ fn pan_y_by_pixels(
         return;
     }
     let frac = f64::from(dy_px / pane.rect.h);
-    let target_locked = if map.is_phase_pane {
-        ui_pane.right_y_range.is_some()
-    } else {
-        ui_pane.y_range.is_some()
-    };
-    if !target_locked {
-        return;
-    }
-    let new_range = match pane.y_scale {
-        ScaleMode::Linear => {
-            let shift = frac * (pane.y_max - pane.y_min);
-            clamp_axis_range(pane.y_min + shift, pane.y_max + shift, ScaleMode::Linear)
+    let new_range = pan_axis_range(pane.y_min, pane.y_max, pane.y_scale, frac);
+    if let Some(r) = new_range {
+        if map.is_phase_pane {
+            ui_pane.right_y_range = Some(r);
+        } else {
+            ui_pane.y_range = Some(r);
         }
-        ScaleMode::Log10 if pane.y_min > 0.0 && pane.y_max > 0.0 => {
-            let l0 = pane.y_min.log10();
-            let l1 = pane.y_max.log10();
+    }
+    if map.is_bode_overlay
+        && let Some(ra) = &pane.right_y
+        && let Some(rr) = pan_axis_range(ra.y_min, ra.y_max, ra.y_scale, frac)
+    {
+        ui_pane.right_y_range = Some(rr);
+    }
+}
+
+fn pan_axis_range(y_min: f64, y_max: f64, scale: ScaleMode, frac: f64) -> Option<(f64, f64)> {
+    match scale {
+        ScaleMode::Linear => {
+            let shift = frac * (y_max - y_min);
+            clamp_axis_range(y_min + shift, y_max + shift, ScaleMode::Linear)
+        }
+        ScaleMode::Log10 if y_min > 0.0 && y_max > 0.0 => {
+            let l0 = y_min.log10();
+            let l1 = y_max.log10();
             let shift = frac * (l1 - l0);
             clamp_axis_range(
                 10_f64.powf(l0 + shift),
@@ -826,13 +872,6 @@ fn pan_y_by_pixels(
             )
         }
         ScaleMode::Log10 => None,
-    };
-    if let Some(r) = new_range {
-        if map.is_phase_pane {
-            ui_pane.right_y_range = Some(r);
-        } else {
-            ui_pane.y_range = Some(r);
-        }
     }
 }
 
@@ -933,5 +972,64 @@ fn zoom_y_at_cursor(
         } else {
             ui_pane.y_range = Some(r);
         }
+    }
+}
+
+fn zoom_right_y_at_cursor(
+    hover_y: f32,
+    factor: f64,
+    origin: Pos2,
+    lp_idx: usize,
+    state: &mut WaveformUiState,
+    layout: &PlotLayout,
+    mappings: &[PaneMapping],
+) {
+    let (Some(pane), Some(map)) = (layout.panes.get(lp_idx), mappings.get(lp_idx)) else {
+        return;
+    };
+    let Some(ra) = &pane.right_y else {
+        return;
+    };
+    let Some(ui_pane) = state.panes.get_mut(map.ui_pane_idx) else {
+        return;
+    };
+    let pr = to_egui_rect(origin, pane.rect);
+    if pr.height() <= 1.0 {
+        return;
+    }
+    let v = f64::from((pr.bottom() - hover_y) / pr.height()).clamp(0.0, 1.0);
+    let new_range = match ra.y_scale {
+        ScaleMode::Linear => {
+            let anchor = ra.y_min + v * (ra.y_max - ra.y_min);
+            let new_span = (ra.y_max - ra.y_min) * factor;
+            if new_span > 1e-18 {
+                clamp_axis_range(
+                    anchor - v * new_span,
+                    anchor + (1.0 - v) * new_span,
+                    ScaleMode::Linear,
+                )
+            } else {
+                None
+            }
+        }
+        ScaleMode::Log10 if ra.y_min > 0.0 && ra.y_max > 0.0 => {
+            let l0 = ra.y_min.log10();
+            let l1 = ra.y_max.log10();
+            let anchor = l0 + v * (l1 - l0);
+            let new_span = (l1 - l0) * factor;
+            if new_span > 1e-6 {
+                clamp_axis_range(
+                    10_f64.powf(anchor - v * new_span),
+                    10_f64.powf(anchor + (1.0 - v) * new_span),
+                    ScaleMode::Log10,
+                )
+            } else {
+                None
+            }
+        }
+        ScaleMode::Log10 => None,
+    };
+    if let Some(r) = new_range {
+        ui_pane.right_y_range = Some(r);
     }
 }

@@ -126,6 +126,11 @@ pub fn process_pane_resize_and_reorder(
     }
 
     // 3. Hover / press detection on divider gaps and pane header strips.
+    let wants_kb = ui.ctx().wants_keyboard_input();
+    let pan_mod_held = ui.input(|i| i.modifiers.alt || (!wants_kb && i.key_down(egui::Key::Space)));
+    if pan_mod_held {
+        return (false, None);
+    }
     let Some(pos) = pointer_pos else {
         return (false, None);
     };
@@ -150,7 +155,14 @@ pub fn process_pane_resize_and_reorder(
             return (true, None);
         }
     }
-    if state.panes.len() > 1
+    let cursor_grab_px = if state.large_targets { 16.0 } else { 10.0 };
+    let over_cursor_pill = state.cursors_enabled
+        && layout
+            .cursors
+            .iter()
+            .any(|c| (pos.x - (origin.x + c.x_px)).abs() <= cursor_grab_px);
+    if !over_cursor_pill
+        && state.panes.len() > 1
         && let Some(ui_pane_idx) = hit_pane_header_strip(pos, origin, layout, mappings)
     {
         if response.hovered() {

@@ -14,7 +14,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ),
     ("Ctrl+Shift+Z / Ctrl+Y", "Redo undone change"),
     ("F", "Zoom to fit all data"),
-    ("+ / -", "Zoom X in / out (Shift for active pane Y)"),
+    ("+ or = / -", "Zoom X in / out (Alt+... for active pane Y)"),
     ("[ / ] or PgUp / PgDn", "Pan X left / right"),
     ("Z", "Zoom X between cursors A and B"),
     ("C", "Toggle vertical cursors A and B"),
@@ -31,12 +31,20 @@ const SHORTCUTS: &[(&str, &str)] = &[
         "/",
         "Focus signal browser filter (Up/Down + Enter to toggle)",
     ),
+    ("Esc", "Cancel box zoom, note placement, or close dialog"),
     ("? / F1", "Toggle this shortcuts reference"),
 ];
 
 const GESTURES: &[(&str, &str)] = &[
-    ("Drag on plot", "2D box zoom (X and Y)"),
-    ("Middle-drag or Alt+Drag", "Pan X (and locked Y)"),
+    ("Drag on plot", "2D box zoom (X and Y; Esc cancels)"),
+    (
+        "Right-drag, Space+Drag, Alt+Drag, or Middle-drag",
+        "Pan X and Y freely",
+    ),
+    (
+        "Trackpad 2-finger swipe",
+        "Horizontal swipe pans X; vertical scroll zooms X",
+    ),
     (
         "Scroll wheel",
         "Zoom X at pointer (Shift or over Y-axis for Y)",
@@ -52,8 +60,12 @@ const GESTURES: &[(&str, &str)] = &[
     ),
     ("Ctrl/Alt + Drag chip", "Copy trace to another pane"),
     (
+        "Delete / Backspace (chip selected)",
+        "Remove focused legend trace (Ctrl+Z undoes)",
+    ),
+    (
         "Click chip swatch",
-        "Show or hide trace (click label to attach cursor)",
+        "Show or hide trace (click label to focus & attach cursor)",
     ),
     (
         "Middle-click or Alt+Click chip",
@@ -69,6 +81,14 @@ const GESTURES: &[(&str, &str)] = &[
         "Drag handles to resize X range, or drag box to pan",
     ),
 ];
+
+fn format_platform_keys(key: &str) -> String {
+    if cfg!(target_os = "macos") {
+        key.replace("Ctrl", "Cmd").replace("Alt", "Option")
+    } else {
+        key.to_owned()
+    }
+}
 
 /// Render the keyboard shortcuts and pointer gestures reference inside `ui`.
 pub fn show_shortcuts_help_contents(ui: &mut Ui, chrome: &WaveChrome) {
@@ -88,7 +108,7 @@ pub fn show_shortcuts_help_contents(ui: &mut Ui, chrome: &WaveChrome) {
             .show(ui, |ui| {
                 for &(key, desc) in rows {
                     ui.label(
-                        RichText::new(key)
+                        RichText::new(format_platform_keys(key))
                             .font(mono.clone())
                             .color(chrome.text_primary),
                     );

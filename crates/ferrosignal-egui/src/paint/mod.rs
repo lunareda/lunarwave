@@ -157,7 +157,7 @@ pub fn paint_waveform_canvas(
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
-            "Select a signal in Panel -> Signals (or click a net with Probe [P]) to plot.",
+            "Select a signal in Panel -> Signals to plot.",
             FontId::proportional(body_sz),
             ui_theme.text_muted,
         );
@@ -183,6 +183,15 @@ pub fn paint_waveform_canvas(
                 format!("Unable to lay out plot: {err}"),
                 FontId::proportional(body_sz * 0.92),
                 ui_theme.danger,
+            );
+            // Keep shortcuts alive so L, F or Undo can recover from a layout error (e.g. Log X).
+            handle_plot_keys_with_layout(
+                ui,
+                response.hovered() || plot_focused,
+                state,
+                plot,
+                None,
+                &[],
             );
             // Keep the pane menu so the pane can still be cleared or deleted.
             let pane = state.active_pane_idx.unwrap_or(0);
@@ -403,25 +412,27 @@ struct LegendChip {
     rect: Rect,
     ui_pane_idx: usize,
     trace_idx: usize,
-    poly_idx: usize,
+    poly_idx: Option<usize>,
     text: String,
     full: Option<String>,
+    visible: bool,
 }
 
 /// Chips for a pane's traces, right-aligned from the top-right corner and wrapping onto more
 /// rows, so that every trace keeps a chip even with long names across many corners
-/// (issue #18: a single row dropped the first entries off the left edge).
+/// (issue #18: a single row dropped the first entries off the left edge), and hidden traces stay
+/// clickable to show again.
 fn compute_legend_chips(
     painter: &Painter,
     pane_rect: Rect,
     pane: &LayoutPane,
     ui_pane_idx: usize,
+    state: &WaveformUiState,
     map: Option<&PaneMapping>,
     plot_axis_sz: f32,
-    large_targets: bool,
 ) -> Vec<LegendChip> {
-    let chip_h = (plot_axis_sz + if large_targets { 10.0 } else { 6.0 }).max(16.0);
-    let extra_w = if large_targets { 22.0 } else { 18.0 };
+    let chip_h = (plot_axis_sz + if state.large_targets { 10.0 } else { 6.0 }).max(16.0);
+    let extra_w = if state.large_targets { 22.0 } else { 18.0 };
     let char_w = painter
         .layout_no_wrap(
             "n".to_owned(),
@@ -431,18 +442,40 @@ fn compute_legend_chips(
         .size()
         .x
         .max(1.0);
-    let labels: Vec<&str> = pane.polylines.iter().map(|p| p.label.as_str()).collect();
+    let mut items: Vec<(&str, usize, Option<usize>, bool)> = pane
+        .polylines
+        .iter()
+        .enumerate()
+        .map(|(poly_idx, p)| {
+            let trace_idx = map
+                .and_then(|m| m.trace_indices.get(poly_idx).copied())
+                .unwrap_or(poly_idx);
+            (p.label.as_str(), trace_idx, Some(poly_idx), true)
+        })
+        .collect();
+    if let Some(ui_pane) = state.panes.get(ui_pane_idx)
+        && !map.is_some_and(|m| m.is_phase_pane)
+    {
+        for (trace_idx, tr) in ui_pane.traces.iter().enumerate() {
+            if !tr.visible {
+                items.push((tr.display_name(), trace_idx, None, false));
+            }
+        }
+    }
+    let labels: Vec<&str> = items.iter().map(|(label, _, _, _)| *label).collect();
     layout_legend(&labels, pane_rect, char_w, chip_h, extra_w)
         .into_iter()
-        .map(|(rect, poly_idx, text, full)| LegendChip {
-            rect,
-            ui_pane_idx,
-            trace_idx: map
-                .and_then(|m| m.trace_indices.get(poly_idx).copied())
-                .unwrap_or(poly_idx),
-            poly_idx,
-            text,
-            full,
+        .filter_map(|(rect, item_idx, text, full)| {
+            let &(_, trace_idx, poly_idx, visible) = items.get(item_idx)?;
+            Some(LegendChip {
+                rect,
+                ui_pane_idx,
+                trace_idx,
+                poly_idx,
+                text,
+                full,
+                visible,
+            })
         })
         .collect()
 }
@@ -565,9 +598,9 @@ fn collect_hit_regions(
                 pane_rect,
                 pane,
                 ui_pane_idx,
+                state,
                 map,
                 plot_axis_sz,
-                state.large_targets,
             ) {
                 regions
                     .legend_chips
@@ -822,9 +855,9 @@ fn paint_layout_into_egui(
                 pane_rect,
                 pane,
                 ui_pane_idx,
+                state,
                 mappings.get(lp_idx),
                 plot_axis_sz,
-                state.large_targets,
             );
             for legend_chip in chips {
                 let LegendChip {
@@ -833,40 +866,58 @@ fn paint_layout_into_egui(
                     poly_idx,
                     text,
                     full,
+                    visible,
                     ..
                 } = legend_chip;
-                let Some(poly) = pane.polylines.get(poly_idx) else {
-                    continue;
+                let (col, line_style) = match poly_idx.and_then(|i| pane.polylines.get(i)) {
+                    Some(poly) => (to_color32(poly.color), poly.line_style),
+                    None => (to_color32(pal.text_muted), LineStyle::Dashed),
                 };
-                let col = to_color32(poly.color);
-                let galley = painter.layout_no_wrap(
-                    text,
-                    FontId::monospace(plot_axis_sz),
-                    to_color32(pal.text),
-                );
+                let text_col = if visible {
+                    to_color32(pal.text)
+                } else {
+                    to_color32(pal.text_muted)
+                };
+                let galley =
+                    painter.layout_no_wrap(text, FontId::monospace(plot_axis_sz), text_col);
                 let hovered = hovered_pos.is_some_and(|p| chip.contains(p));
                 let attached_expr = state
                     .panes
                     .get(ui_pane_idx)
                     .and_then(|p| p.traces.get(t_idx))
                     .map(|t| t.expr.as_str());
-                let is_attached = attached_expr.is_some_and(|e| {
-                    state
-                        .cursor_a_trace
-                        .as_deref()
-                        .is_some_and(|a| a.eq_ignore_ascii_case(e))
-                        || state
-                            .cursor_b_trace
+                let is_attached = visible
+                    && attached_expr.is_some_and(|e| {
+                        state
+                            .cursor_a_trace
                             .as_deref()
-                            .is_some_and(|b| b.eq_ignore_ascii_case(e))
-                });
+                            .is_some_and(|a| a.eq_ignore_ascii_case(e))
+                            || state
+                                .cursor_b_trace
+                                .as_deref()
+                                .is_some_and(|b| b.eq_ignore_ascii_case(e))
+                    });
+                let is_selected = state.extras.selected_trace == Some((ui_pane_idx, t_idx));
+                let highlight_chip = is_selected || is_attached;
                 painter.rect(
                     chip,
                     CornerRadius::same(3),
-                    to_color32(pal.background).linear_multiply(if hovered { 0.96 } else { 0.85 }),
+                    to_color32(pal.background).linear_multiply(if hovered {
+                        0.96
+                    } else if visible {
+                        0.85
+                    } else {
+                        0.55
+                    }),
                     Stroke::new(
-                        if is_attached { 1.2_f32 } else { 0.5_f32 },
-                        if is_attached {
+                        if is_selected {
+                            1.5_f32
+                        } else if is_attached {
+                            1.2_f32
+                        } else {
+                            0.5_f32
+                        },
+                        if highlight_chip {
                             to_color32(pal.cursor_a)
                         } else {
                             to_color32(pal.border)
@@ -878,12 +929,26 @@ fn paint_layout_into_egui(
                     Pos2::new(chip.left() + 4.0, chip.center().y),
                     Pos2::new(chip.left() + 12.0, chip.center().y),
                 ];
-                paint_styled_polyline(painter, &swatch, Stroke::new(2.0_f32, col), poly.line_style);
+                paint_styled_polyline(
+                    painter,
+                    &swatch,
+                    Stroke::new(if visible { 2.0_f32 } else { 1.2_f32 }, col),
+                    line_style,
+                );
                 painter.galley(
                     Pos2::new(chip.left() + 15.0, chip.top() + 2.0),
                     galley,
-                    to_color32(pal.text),
+                    text_col,
                 );
+                if !visible {
+                    painter.line_segment(
+                        [
+                            Pos2::new(chip.left() + 15.0, chip.center().y),
+                            Pos2::new(chip.right() - 4.0, chip.center().y),
+                        ],
+                        Stroke::new(1.0_f32, text_col.linear_multiply(0.7)),
+                    );
+                }
                 // The whole name of a shortened chip while the pointer is on it.
                 if hovered && let Some(full) = full {
                     let tip = painter.layout_no_wrap(
@@ -913,9 +978,19 @@ fn paint_layout_into_egui(
         }
 
         if pane.polylines.is_empty() && pane.lanes.is_empty() {
+            let ui_pane_idx = mappings.get(lp_idx).map_or(lp_idx, |m| m.ui_pane_idx);
+            let all_hidden = state
+                .panes
+                .get(ui_pane_idx)
+                .is_some_and(|p| !p.traces.is_empty());
+            let empty_msg = if all_hidden {
+                "All traces in this pane are hidden — click a legend chip to show them"
+            } else {
+                "Empty pane: pick a signal in Signals or right-click to add a trace"
+            };
             let wrap_w = (pane_rect.width() - 24.0).max(120.0);
             let galley = painter.layout(
-                "Empty pane: click a signal, probe a net, or right-click to add a trace".to_owned(),
+                empty_msg.to_owned(),
                 FontId::proportional(plot_axis_sz),
                 to_color32(pal.text_muted),
                 wrap_w,
@@ -1120,8 +1195,12 @@ fn paint_layout_into_egui(
     }
 
     // 2D Box-zoom overlay (X + Y clamped inside the started pane)
+    let box_zoom_cur = painter
+        .ctx()
+        .input(|i| i.pointer.interact_pos())
+        .or(hovered_pos);
     if let Some((lp_idx, start)) = state.box_zoom_start
-        && let (Some(cur), Some(pane)) = (hovered_pos, layout.panes.get(lp_idx))
+        && let (Some(cur), Some(pane)) = (box_zoom_cur, layout.panes.get(lp_idx))
     {
         let pr = to_egui_rect(origin, pane.rect);
         let clamped_cur = Pos2::new(
