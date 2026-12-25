@@ -1,0 +1,15 @@
+[package]
+name = "ferrosignal-raw"
+description = "Bounded, hostile-input-safe reader for SPICE .raw waveform files (Binary and ASCII)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ferrosignal.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,14 +1,14 @@
-# FerroWave status
+# FerroSignal status
 
 ## Where it stands (2026-12-13)
-- Imported from FerroSchem at `127d8f9` (branch `refactor/ferrowave-split`): `ferrowave`,
-  `ferrowave-raw`, `ferrowave-egui`. FerroSchem still builds them from its own copy until it
+- Imported from FerroSchem at `127d8f9` (branch `refactor/ferrowave-split`): `ferrosignal`,
+  `ferrosignal-raw`, `ferrosignal-egui`. FerroSchem still builds them from its own copy until it
   switches to the git dependency.
 - Checks: format, lints, tests, layers, UI components, headers, brand check and the browser
   build, locally and on GitHub.
 - Source grouped into folders by area (`model/`, `expr/`, `analysis/`, `layout/`, `render/` in
-  `ferrowave`; `state/`, `paint/`, `interact/`, `menus/`, `analysis/`, `spec/` in
-  `ferrowave-egui`). Every test now lives in a crate's `tests/` folder and uses the public API.
+  `ferrosignal`; `state/`, `paint/`, `interact/`, `menus/`, `analysis/`, `spec/` in
+  `ferrosignal-egui`). Every test now lives in a crate's `tests/` folder and uses the public API.
 - Tested on its own (2026-12-13), with no FerroSchem in the build: every check from a clean
   clone; real simulator files in `fixtures/raw` read the same whole and streamed and match the
   circuits; about 1.6 million reads of damaged copies with no crash; a 1 million point file keeps
@@ -17,21 +17,21 @@
   FerroSchem's copies at `127d8f9`. The browser build links and renders the same SVG and CSV as
   the desktop build; it was not opened in a browser.
 - Tag `v0.1.0`: the first one FerroSchem will depend on, made on GitHub once Loki says so.
-- Step 6 built (2026-12-13), workspace version 0.2.0: the standalone app in `apps/ferrowave`
-  (package `ferrowave-app`, program `ferrowave`). Tabs, open by dialog, drop and command line,
+- Step 6 built (2026-12-13), workspace version 0.2.0: the standalone app in `apps/ferrosignal`
+  (package `ferrosignal-app`, program `ferrosignal`). Tabs, open by dialog, drop and command line,
   recent files, overlay of another file, follow a file as it is rewritten (appends new samples
   and keeps the view; a failed read keeps the last good data), saved views beside each file,
-  SVG, PNG and CSV export, six themes and text size, `ferrowave render` and `ferrowave info`.
+  SVG, PNG and CSV export, six themes and text size, `ferrosignal render` and `ferrosignal info`.
   The widget gained the pieces a host draws around the plot, all additive so v0.1.0 users
   build unchanged: `WaveEvent` and `show_toolbar`, the signal browser grouped by hierarchy,
   the side panel with its tabs, cursor readouts, the operating point table and the axis form.
   Tested frame by frame without a screen on every real file; pictures of the main views come
-  from `cargo run -p ferrowave-app --example screenshots`. Not yet opened in a real window on
+  from `cargo run -p ferrosignal-app --example screenshots`. Not yet opened in a real window on
   a desktop. Tagged `v0.2.0` by Loki.
 - Step 7 built (2026-12-13) on branch `feat/vcd-fst-readers`, workspace version 0.3.0: the VCD
-  reader `ferrowave-vcd`. A plot now has optional digital groups (`Plot::digital`, one per
+  reader `ferrosignal-vcd`. A plot now has optional digital groups (`Plot::digital`, one per
   scope, each trace named by its full path such as `tb.dut.count`), left out of saved JSON when
-  empty so older saved data loads as before. `ferrowave::model::dump::DumpBuilder` turns scopes,
+  empty so older saved data loads as before. `ferrosignal::model::dump::DumpBuilder` turns scopes,
   variables and value changes into a plot and keeps the limits on variables, width, scope depth
   and stored changes, so the FST reader can fill the same builder. Real variables become
   analogue signals held between changes. The viewer lists digital traces in the signal browser
@@ -39,11 +39,11 @@
   is its real signals in a pane with up to 12 digital traces in lanes below. The app opens
   `.vcd` files, also by their first bytes, and `render` and `info` handle them. Fixtures in
   `fixtures/digital` come from Icarus Verilog.
-- Step 8 built (2026-12-13) on the same branch: the FST reader `ferrowave-fst`. Published
+- Step 8 built (2026-12-13) on the same branch: the FST reader `ferrosignal-fst`. Published
   `fst-reader` 0.17.1 aborts the process on some damaged files (it sets aside memory by sizes
   read from the file) and stops with a panic on others, including an environment attribute that
   the reference writer emits. Loki chose a patched copy: it lives in
-  `crates/ferrowave-fst/src/fst`, recorded in ATTRIBUTION.md, with every size capped, every
+  `crates/ferrosignal-fst/src/fst`, recorded in ATTRIBUTION.md, with every size capped, every
   panic an error and indexing refused by a lint. It fills the same `DumpBuilder` as the VCD
   reader, so the same run read from VCD and FST gives equal traces, and it builds for a browser
   too. Fixtures add three files from the reference FST writer (zlib, FastLZ, LZ4 in a gzip
@@ -64,8 +64,8 @@
   dashed; a new result shows outputs and changing nets before supplies and inner nodes
   (`state/default_traces.rs`); on phones nothing is drawn under the legend; the first colours of
   the warm themes are easier to tell apart.
-- FerroWave mark in the app (2026-12-20, workspace version 0.4.2, tagged `v0.4.2`): the mark from
-  the FerroEDA brand file `ferrowave.svg` is drawn as shapes (`apps/ferrowave/src/brand.rs`) at the
+- FerroSignal mark in the app (2026-12-20, workspace version 0.4.2, tagged `v0.4.2`): the mark from
+  the FerroMicro brand file `ferrosignal.svg` is drawn as shapes (`apps/ferrosignal/src/brand.rs`) at the
   left of the menu bar and beside the About heading, as FerroSchem now draws it on its Start page
   and waveform panel. Libraries unchanged; FerroSchem moves to the tag to stay in step.
 - Viewer fixes from FerroSchem desktop testing (2026-12-20, workspace version 0.4.1, tagged
@@ -90,13 +90,19 @@
     palettes with WCAG AA contrast helpers (`PlotColor::contrast_ratio` / `contrasting_text`),
     automatic line-style cycling (`auto_line_styles`), `thick_traces`, `large_targets`, `X`/`Z`
     digital lane patterns and inline badges across egui/SVG/PNG, accessible canvas summary via
-    `WidgetInfo`, and AccessKit support enabled on desktop (`ferrowave-app` and
+    `WidgetInfo`, and AccessKit support enabled on desktop (`ferrosignal-app` and
     `ferroschem-desktop`).
+
+## Renamed (2026-12-25)
+FerroWave is FerroSignal and FerroEDA is FerroMicro, from workspace version 0.5.0: the repository,
+the crates, the program and the names on screen. Other projects already used the old names. A view
+saved as `NAME.raw.ferrowave.json` still opens and is saved again as `NAME.raw.ferrosignal.json`.
+The app starts with fresh settings and an empty list of recent files. FerroSchem needs tag `v0.5.0`.
 
 ## Next (FerroSchem's `plan/ferrowave-split.md`)
 Every step of the split is built: FerroSchem's step 9 (its `wave.load` command on tag `v0.3.0`)
 is on FerroSchem's branch `feat/wave-load-vcd-fst`, waiting for Loki before it merges. Nothing in
-FerroWave waits on it. When FerroWave changes next, FerroSchem moves its tag in one commit.
+FerroSignal waits on it. When FerroSignal changes next, FerroSchem moves its tag in one commit.
 
 ## Not checked by hand
 The viewer after the move, in FerroSchem's desktop app and web build. The standalone app in a
@@ -104,4 +110,4 @@ real window: native file dialogs, drag and drop, window title and saving setting
 
 ## Later
 - The app in a browser (plan step 6 lists a web build as later).
-- "Open in FerroWave" from FerroSchem.
+- "Open in FerroSignal" from FerroSchem.

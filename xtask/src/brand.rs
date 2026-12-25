@@ -2,7 +2,7 @@
 //! Commercial EDA/CAD trademark & brand name check (`cargo xtask brand-check`).
 //!
 //! Scans tracked source, documentation, and planning files using a hashed denylist
-//! so no closed-source/commercial EDA/CAD trademarks appear anywhere in FerroWave.
+//! so no closed-source/commercial EDA/CAD trademarks appear anywhere in FerroSignal.
 
 use std::fs;
 use std::path::Path;

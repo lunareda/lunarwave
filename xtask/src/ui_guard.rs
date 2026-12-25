@@ -14,7 +14,7 @@ use std::{
     process::ExitCode,
 };
 
-const ROOT: &str = "crates/ferrowave-egui/src";
+const ROOT: &str = "crates/ferrosignal-egui/src";
 const ALLOW_MARKER: &str = "ui-components: allow";
 const ALLOWED_PREFIXES: &[&str] = &["menus/chrome.rs", "menus/controls.rs", "paint/mod.rs"];
 const RAW_PATTERNS: &[&str] = &[
@@ -90,7 +90,7 @@ fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Scan one file's text. `rel` is the path below `crates/ferrowave-egui/src`, with `/`.
+/// Scan one file's text. `rel` is the path below `crates/ferrosignal-egui/src`, with `/`.
 pub fn scan(rel: &str, text: &str) -> Vec<Finding> {
     if ALLOWED_PREFIXES.iter().any(|p| rel.starts_with(p)) {
         return Vec::new();

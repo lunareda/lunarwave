@@ -10,16 +10,16 @@ mod ui_guard;
 
 /// The library crates, in order: a crate may depend only on crates listed before it.
 const CRATES: &[&str] = &[
-    "ferrowave",
-    "ferrowave-raw",
-    "ferrowave-vcd",
-    "ferrowave-fst",
-    "ferrowave-egui",
+    "ferrosignal",
+    "ferrosignal-raw",
+    "ferrosignal-vcd",
+    "ferrosignal-fst",
+    "ferrosignal-egui",
 ];
 /// UI crates that the libraries may not use.
 const UI_DEPS: &[&str] = &["egui", "eframe", "winit", "wgpu", "rfd"];
 /// Library crates allowed to use egui (and only egui).
-const EGUI_WIDGETS: &[&str] = &["ferrowave-egui"];
+const EGUI_WIDGETS: &[&str] = &["ferrosignal-egui"];
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

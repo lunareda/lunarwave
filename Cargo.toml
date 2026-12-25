@@ -3,20 +3,20 @@ resolver = "3"
 members = ["crates/*", "apps/*", "xtask"]
 
 [workspace.package]
-version = "0.4.3"
+version = "0.5.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 rust-version = "1.85"
-authors = ["FerroEDA contributors"]
-repository = "https://github.com/ferro-eda/ferrowave"
+authors = ["FerroMicro contributors"]
+repository = "https://github.com/ferromicro/ferrosignal"
 
 [workspace.dependencies]
 # internal
-ferrowave = { path = "crates/ferrowave" }
-ferrowave-raw = { path = "crates/ferrowave-raw" }
-ferrowave-vcd = { path = "crates/ferrowave-vcd" }
-ferrowave-fst = { path = "crates/ferrowave-fst" }
-ferrowave-egui = { path = "crates/ferrowave-egui" }
+ferrosignal = { path = "crates/ferrosignal" }
+ferrosignal-raw = { path = "crates/ferrosignal-raw" }
+ferrosignal-vcd = { path = "crates/ferrosignal-vcd" }
+ferrosignal-fst = { path = "crates/ferrosignal-fst" }
+ferrosignal-egui = { path = "crates/ferrosignal-egui" }
 
 # foundation
 thiserror = "2"
@@ -25,7 +25,7 @@ serde_json = "1"
 tiny-skia = "0.11"
 # Keep in step with FerroSchem: both must use the same egui version.
 egui = "0.31"
-# used by the patched copy of fst-reader in ferrowave-fst
+# used by the patched copy of fst-reader in ferrosignal-fst
 lz4_flex = "0.13"
 miniz_oxide = { version = "0.9", features = ["std"] }
 num_enum = "0.7"
