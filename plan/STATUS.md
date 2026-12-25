@@ -99,6 +99,11 @@ the crates, the program and the names on screen. Other projects already used the
 saved as `NAME.raw.ferrowave.json` still opens and is saved again as `NAME.raw.ferrosignal.json`.
 The app starts with fresh settings and an empty list of recent files. FerroSchem needs tag `v0.5.0`.
 
+## Version 0.5.1 (2026-12-25)
+The fixes below, released for FerroSchem. *Checked in FerroSchem's web app:* right-drag panning, the
+context menu, legend focus with Backspace and undo, hiding from the colour swatch, box zoom and its
+undo, and cursors inside a zoomed range.
+
 ## Usability and panning fixes (2026-12-25)
 - **Panning and zooming (FerroSchem issue 36):** unlocked X panning past the full dataset span and
   immediate Y panning (including Bode phase right axis) without requiring a prior zoom; added
