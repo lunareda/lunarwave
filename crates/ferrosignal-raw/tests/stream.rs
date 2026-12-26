@@ -289,12 +289,27 @@ fn inspect_raw_reader_reads_headers_without_materializing_samples_and_enforces_c
     assert!(matches!(byte_cap_err, Err(RawError::LimitExceeded(_))));
 
     // Exceeding MAX_STREAM_SOURCE_POINTS -> LimitExceeded
-    let huge_stream_hdr = b"Title: x\nPlotname: tran\nFlags: real\nNo. Variables: 2\nNo. Points: 50000001\nVariables:\n\t0\ttime\ttime\n\t1\tv(1)\tvoltage\nBinary:\n";
+    let huge_stream_hdr = format!(
+        "Title: x\nPlotname: tran\nFlags: real\nNo. Variables: 2\nNo. Points: {}\nVariables:\n\t0\ttime\ttime\n\t1\tv(1)\tvoltage\nBinary:\n",
+        MAX_STREAM_SOURCE_POINTS + 1
+    );
     let pts_cap_err = parse_raw_reader(
-        Cursor::new(&huge_stream_hdr[..]),
+        Cursor::new(huge_stream_hdr.as_bytes()),
         &RawLoadOptions::streaming_default(),
     );
     assert!(matches!(pts_cap_err, Err(RawError::LimitExceeded(_))));
+
+    // A header that claims the most points and holds none is an error, not memory set aside.
+    let claims = format!(
+        "Title: x\nPlotname: tran\nFlags: real\nNo. Variables: 2\nNo. Points: {MAX_STREAM_SOURCE_POINTS}\nVariables:\n\t0\ttime\ttime\n\t1\tv(1)\tvoltage\nBinary:\n"
+    );
+    let whole = RawLoadOptions {
+        max_points_per_signal: None,
+        ..RawLoadOptions::streaming_default()
+    };
+    for opts in [whole, RawLoadOptions::streaming_default()] {
+        assert!(parse_raw_reader(Cursor::new(claims.as_bytes()), &opts).is_err());
+    }
 
     // Zero variables -> RawParse
     let zero_vars = b"Title: x\nPlotname: tran\nFlags: real\nNo. Variables: 0\nNo. Points: 1\nVariables:\nBinary:\n";

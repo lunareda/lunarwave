@@ -19,11 +19,11 @@ use crate::RawError;
 use crate::bytes::MAX_RAW_BYTES;
 
 /// Maximum `.raw` byte stream accepted by [`parse_raw_reader`] (2 GiB).
-pub const MAX_STREAM_RAW_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+pub const MAX_STREAM_RAW_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 /// Default per-signal sample cap when streaming large `.raw` files from disk.
 pub const DEFAULT_DOWNSAMPLE_MAX_POINTS: usize = 32_768;
 /// Maximum source points accepted when online downsampling is enabled.
-pub const MAX_STREAM_SOURCE_POINTS: usize = 50_000_000;
+pub const MAX_STREAM_SOURCE_POINTS: usize = 200_000_000;
 const MAX_HEADER_LINE_BYTES: usize = 64 * 1024;
 
 /// Options controlling streaming `.raw` parsing, column filtering, and decimation.
@@ -604,7 +604,10 @@ impl StreamAccumulator {
             .filter(|&cap| npts > cap)
             .map(|cap| (cap / 2).max(1));
         let did_downsample = downsample_buckets.is_some();
-        let reserve = downsample_buckets.map_or(npts, |b| b.saturating_mul(2));
+        // The header only claims how many points follow: room for more is made as they are read.
+        let reserve = downsample_buckets
+            .map_or(npts, |b| b.saturating_mul(2))
+            .min(1 << 16);
         let real_cols = if is_complex {
             Vec::new()
         } else {

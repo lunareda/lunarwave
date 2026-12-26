@@ -62,8 +62,8 @@ pub use model::units::{
     compute_linear_ticks_with_step, compute_log10_ticks, compute_log10_ticks_with_minor, format_si,
 };
 pub use model::{
-    Complex64, DigitalLevel, MAX_PLOTS_PER_DATASET, MAX_POINTS_PER_SIGNAL, MAX_SIGNALS_PER_PLOT,
-    Plot, ScaleMode, Signal, SignalData, SignalKind, WaveformDataset,
+    Complex64, DigitalLevel, MAX_PLOT_CHIPS, MAX_PLOTS_PER_DATASET, MAX_POINTS_PER_SIGNAL,
+    MAX_SIGNALS_PER_PLOT, Plot, ScaleMode, Signal, SignalData, SignalKind, WaveformDataset,
 };
 pub use render::{render_multi_plot_png, render_multi_plot_svg, render_plot_png, render_plot_svg};
 pub use spec::{

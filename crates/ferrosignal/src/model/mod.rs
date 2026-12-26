@@ -14,11 +14,13 @@ use crate::WaveformError;
 use crate::model::digital::{DigitalGroup, DigitalTrace};
 
 /// Maximum number of plots allowed in a single [`WaveformDataset`].
-pub const MAX_PLOTS_PER_DATASET: usize = 256;
+pub const MAX_PLOTS_PER_DATASET: usize = 65_536;
+/// The most plots a viewer offers as chips side by side; beyond that they are picked from its list.
+pub const MAX_PLOT_CHIPS: usize = 24;
 /// Maximum number of signals allowed in a single [`Plot`].
 pub const MAX_SIGNALS_PER_PLOT: usize = 65_536;
 /// Maximum number of sample points allowed per signal.
-pub const MAX_POINTS_PER_SIGNAL: usize = 2_000_000;
+pub const MAX_POINTS_PER_SIGNAL: usize = 50_000_000;
 
 /// Floor magnitude for decibel conversion (`20 * log10(1e-10) = -200 dB`) so exact zero
 /// never produces `-inf` or `NaN`.

@@ -12,14 +12,15 @@ use ferrosignal::WaveformDataset;
 use crate::RawError;
 use crate::stream::{RawLoadOptions, parse_raw_reader};
 
-/// Maximum `.raw` byte buffer accepted by [`parse_raw_bytes`]: 512 MiB, and 64 MiB in a browser.
-/// A phase-locked loop over a few microseconds already fills 80 MB.
+/// Maximum `.raw` byte buffer accepted by [`parse_raw_bytes`]: 4 GiB, 1 GiB where pointers are
+/// 32 bits wide, and 64 MiB in a browser. A long run of a large circuit fills gigabytes.
 pub const MAX_RAW_BYTES: usize = if cfg!(target_arch = "wasm32") {
-    64
+    64 * 1024 * 1024
+} else if cfg!(target_pointer_width = "64") {
+    (4u64 * 1024 * 1024 * 1024) as usize
 } else {
-    512
-} * 1024
-    * 1024;
+    1024 * 1024 * 1024
+};
 
 /// Parse an `ngspice` Binary or ASCII `.raw` byte buffer into a [`WaveformDataset`].
 pub fn parse_raw_bytes(bytes: &[u8]) -> Result<WaveformDataset, RawError> {

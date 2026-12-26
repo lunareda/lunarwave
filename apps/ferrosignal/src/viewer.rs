@@ -2,7 +2,7 @@
 //! The open file's viewer filling the window, and the start page when no file is open.
 
 use egui::{Align, Align2, Color32, Key, Layout, RichText, Vec2};
-use ferrosignal::WaveformDataset;
+use ferrosignal::{MAX_PLOT_CHIPS, WaveformDataset};
 use ferrosignal_egui::analysis::op_table::show_op_table;
 use ferrosignal_egui::analysis::readouts::show_cursor_readout;
 use ferrosignal_egui::analysis::side_panel::show_side_panel;
@@ -154,6 +154,9 @@ fn show_plot_row(
             ui.label(RichText::new("Runs:").color(chrome.text_muted));
             let shown = wf.effective_overlay_plots(dataset);
             for (run, &idx) in compatible.iter().enumerate() {
+                if run >= MAX_PLOT_CHIPS && !shown.contains(&idx) {
+                    continue;
+                }
                 let Some(plot) = dataset.plots.get(idx) else {
                     continue;
                 };
@@ -169,6 +172,13 @@ fn show_plot_row(
                 {
                     wf.toggle_overlay_plot(idx);
                 }
+            }
+            if compatible.len() > MAX_PLOT_CHIPS {
+                let more = compatible.len() - MAX_PLOT_CHIPS;
+                ui.label(
+                    RichText::new(format!("+ {more} more in the plot list"))
+                        .color(chrome.text_muted),
+                );
             }
             if shown.len() > 1 {
                 let by_run = wf.color_by_corner;

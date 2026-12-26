@@ -1,5 +1,10 @@
 # FerroSignal status
 
+## 0.5.2 (2026-12-26): limits for large circuits
+4 GiB raw files (64 MiB in a browser), 8 GiB streamed, 65,536 plots, 50 million points per signal. The
+streaming reader no longer reserves memory from the header's claimed point count. Beyond 24 plots the
+viewer offers the rest in its plot list instead of as chips (`MAX_PLOT_CHIPS`).
+
 ## Where it stands (2026-12-13)
 - Imported from FerroSchem at `127d8f9` (branch `refactor/ferrowave-split`): `ferrosignal`,
   `ferrosignal-raw`, `ferrosignal-egui`. FerroSchem still builds them from its own copy until it
