@@ -10,16 +10,16 @@ mod ui_guard;
 
 /// The library crates, in order: a crate may depend only on crates listed before it.
 const CRATES: &[&str] = &[
-    "ferrosignal",
-    "ferrosignal-raw",
-    "ferrosignal-vcd",
-    "ferrosignal-fst",
-    "ferrosignal-egui",
+    "lunarwave",
+    "lunarwave-raw",
+    "lunarwave-vcd",
+    "lunarwave-fst",
+    "lunarwave-egui",
 ];
 /// UI crates that the libraries may not use.
 const UI_DEPS: &[&str] = &["egui", "eframe", "winit", "wgpu", "rfd"];
 /// Library crates allowed to use egui (and only egui).
-const EGUI_WIDGETS: &[&str] = &["ferrosignal-egui"];
+const EGUI_WIDGETS: &[&str] = &["lunarwave-egui"];
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -58,8 +58,8 @@ fn layers() -> ExitCode {
                     eprintln!("layer violation: {dir} depends on {name}, listed after it");
                     bad = true;
                 }
-            } else if name.starts_with("ferroschem") {
-                eprintln!("layer violation: {dir} depends on FerroSchem crate {name}");
+            } else if name.starts_with("lunarschem") {
+                eprintln!("layer violation: {dir} depends on LunarSchem crate {name}");
                 bad = true;
             } else if apps.iter().any(|(_, app)| *app == name) {
                 eprintln!("layer violation: {dir} depends on the app {name}");
@@ -72,14 +72,14 @@ fn layers() -> ExitCode {
             }
         }
     }
-    // Apps sit on top: they may use every library and UI crate, but never FerroSchem's.
+    // Apps sit on top: they may use every library and UI crate, but never LunarSchem's.
     for (dir, _) in &apps {
         let Some(deps) = dependencies(&format!("apps/{dir}/Cargo.toml")) else {
             bad = true;
             continue;
         };
-        for name in deps.iter().filter(|n| n.starts_with("ferroschem")) {
-            eprintln!("layer violation: apps/{dir} depends on FerroSchem crate {name}");
+        for name in deps.iter().filter(|n| n.starts_with("lunarschem")) {
+            eprintln!("layer violation: apps/{dir} depends on LunarSchem crate {name}");
             bad = true;
         }
     }

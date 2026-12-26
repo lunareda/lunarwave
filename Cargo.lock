@@ -1114,73 +1114,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ferrosignal"
-version = "0.5.2"
-dependencies = [
- "serde",
- "thiserror 2.0.21",
- "tiny-skia",
-]
-
-[[package]]
-name = "ferrosignal-app"
-version = "0.5.2"
-dependencies = [
- "eframe",
- "egui",
- "ferrosignal",
- "ferrosignal-egui",
- "ferrosignal-fst",
- "ferrosignal-raw",
- "ferrosignal-vcd",
- "rfd",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tiny-skia",
-]
-
-[[package]]
-name = "ferrosignal-egui"
-version = "0.5.2"
-dependencies = [
- "egui",
- "ferrosignal",
- "ferrosignal-raw",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "ferrosignal-fst"
-version = "0.5.2"
-dependencies = [
- "ferrosignal",
- "ferrosignal-vcd",
- "lz4_flex",
- "miniz_oxide 0.9.1",
- "num_enum",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "ferrosignal-raw"
-version = "0.5.2"
-dependencies = [
- "ferrosignal",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "ferrosignal-vcd"
-version = "0.5.2"
-dependencies = [
- "ferrosignal",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1858,6 +1791,73 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lunarwave"
+version = "0.6.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+ "tiny-skia",
+]
+
+[[package]]
+name = "lunarwave-app"
+version = "0.6.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "lunarwave",
+ "lunarwave-egui",
+ "lunarwave-fst",
+ "lunarwave-raw",
+ "lunarwave-vcd",
+ "rfd",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tiny-skia",
+]
+
+[[package]]
+name = "lunarwave-egui"
+version = "0.6.0"
+dependencies = [
+ "egui",
+ "lunarwave",
+ "lunarwave-raw",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lunarwave-fst"
+version = "0.6.0"
+dependencies = [
+ "lunarwave",
+ "lunarwave-vcd",
+ "lz4_flex",
+ "miniz_oxide 0.9.1",
+ "num_enum",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lunarwave-raw"
+version = "0.6.0"
+dependencies = [
+ "lunarwave",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "lunarwave-vcd"
+version = "0.6.0"
+dependencies = [
+ "lunarwave",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "lz4_flex"
@@ -4120,7 +4120,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.5.2"
+version = "0.6.0"
 
 [[package]]
 name = "yoke"

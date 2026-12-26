@@ -1,5 +1,5 @@
-FerroSignal
-Copyright (C) 2026 FerroMicro Contributors
+LunarWave
+Copyright (C) 2026 LunarEDA Contributors
 
 This software is licensed under the GNU General Public License, Version 3.0 or later
 (`GPL-3.0-or-later`; see `LICENSE`).
@@ -7,37 +7,37 @@ This software is licensed under the GNU General Public License, Version 3.0 or l
 ## Additional Terms under GNU GPLv3 Section 7
 
 In accordance with Section 7 of the GNU General Public License, Version 3.0 (`LICENSE`), the
-following additional terms supplement the terms of that license for FerroSignal and all material
+following additional terms supplement the terms of that license for LunarWave and all material
 contributed to this project:
 
 1. **Warranty & Liability Disclaimer (Section 7(a)):**
-   As stated in Sections 15 and 16 of `LICENSE`, FerroSignal is provided "AS IS" without warranty of
+   As stated in Sections 15 and 16 of `LICENSE`, LunarWave is provided "AS IS" without warranty of
    any kind. Waveforms, measurements, and file conversions can contain errors and must be
    independently verified by a qualified engineer before any fabrication, manufacturing, hardware,
    or safety-critical use.
 
 2. **Preservation of Legal Notices & Attribution (Sections 5(d) & 7(b)):**
-   Any redistributed copy or modified version of FerroSignal must preserve all copyright headers,
+   Any redistributed copy or modified version of LunarWave must preserve all copyright headers,
    `LICENSE`, this `NOTICE` file, and `ATTRIBUTION.md`. Interactive user interfaces (`About`
    dialogs) and CLI `--version` / legal notices must retain the Appropriate Legal Notices required by
    GPLv3 Section 5(d), and modified forks must display a clear attribution such as:
-   `"Based on FerroSignal (https://github.com/ferromicro/ferrosignal)"`.
+   `"Based on LunarWave (https://github.com/lunareda/lunarwave)"`.
 
 3. **Marking of Modified Versions & Origin (Section 7(c)):**
    Any modified version or fork conveyed or made available to others must be marked in a reasonable
-   and prominent way as different from the original FerroSignal release (for example, by changing the
+   and prominent way as different from the original LunarWave release (for example, by changing the
    application name, version identifier, and release notes), so recipients are not misled into
-   believing a modified version is an official release from FerroMicro.
+   believing a modified version is an official release from LunarEDA.
 
 4. **No Endorsement or Publicity Use (Section 7(d)):**
-   Neither the names `FerroSignal`, `FerroSchem`, `FerroMicro`, `FerroLayout`, nor the names of any FerroMicro
+   Neither the names `LunarWave`, `LunarSchem`, `LunarEDA`, `LunarLayout`, nor the names of any LunarEDA
    maintainers or contributors may be used to endorse or promote products, forks, or services derived
    from this software without prior written permission.
 
 5. **Reservation of Trademark & Brand Rights (Section 7(e)):**
    This license does not grant any rights under trademark law to use the trade names, trademarks,
-   service marks, domains (`ferromicro.org`), logos, wordmarks, or application icons of `FerroMicro`,
-   `FerroSignal`, `FerroSchem`, or `FerroLayout` (including assets placed under `assets/branding/`). See
+   service marks, domains (`lunareda.org`), logos, wordmarks, or application icons of `LunarEDA`,
+   `LunarWave`, `LunarSchem`, or `LunarLayout` (including assets placed under `assets/branding/`). See
    `TRADEMARK.md` for details on allowed nominative use and mandatory fork rebranding.
 
 ## Third-Party Attributions & Non-Affiliation
@@ -45,6 +45,6 @@ contributed to this project:
 Third-party compatibility attributions and ported GPL-compatible reference materials are listed in
 `ATTRIBUTION.md`. Software dependencies are tracked in `Cargo.toml` / `Cargo.lock`.
 
-FerroSignal is an independent project and is not affiliated with, sponsored by, or endorsed by any
+LunarWave is an independent project and is not affiliated with, sponsored by, or endorsed by any
 simulator's authors or any commercial EDA or CAD vendor. Any references to external file formats
 (such as SPICE `.raw`, VCD or FST) are purely nominative.

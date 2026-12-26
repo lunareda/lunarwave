@@ -82,4 +82,4 @@ jobs:
           cargo xtask brand-check --commits "$range"
 
       - name: Browser build
-        run: cargo check --target wasm32-unknown-unknown -p ferrosignal-egui -p ferrosignal-raw -p ferrosignal-vcd -p ferrosignal-fst
+        run: cargo check --target wasm32-unknown-unknown -p lunarwave-egui -p lunarwave-raw -p lunarwave-vcd -p lunarwave-fst

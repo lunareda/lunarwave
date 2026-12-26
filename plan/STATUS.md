@@ -1,4 +1,11 @@
-# FerroSignal status
+# LunarWave status
+
+## 0.6.0 (2026-12-26): the name is LunarWave
+FerroSignal (first FerroWave) is LunarWave, FerroSchem is LunarSchem, FerroLayout is LunarLayout and
+FerroMicro is LunarEDA: another project already used the old family name. The repository, the crates, the
+program, the names on screen and the icon changed. A view saved as `NAME.raw.ferrosignal.json` or
+`NAME.raw.ferrowave.json` still opens and is saved again as `NAME.raw.lunarwave.json`. The app starts
+with fresh settings and an empty list of recent files. LunarSchem needs tag `v0.6.0`.
 
 ## 0.5.2 (2026-12-26): limits for large circuits
 4 GiB raw files (64 MiB in a browser), 8 GiB streamed, 65,536 plots, 50 million points per signal. The
@@ -6,37 +13,37 @@ streaming reader no longer reserves memory from the header's claimed point count
 viewer offers the rest in its plot list instead of as chips (`MAX_PLOT_CHIPS`).
 
 ## Where it stands (2026-12-13)
-- Imported from FerroSchem at `127d8f9` (branch `refactor/ferrowave-split`): `ferrosignal`,
-  `ferrosignal-raw`, `ferrosignal-egui`. FerroSchem still builds them from its own copy until it
+- Imported from LunarSchem at `127d8f9` (branch `refactor/lunarwave-split`): `lunarwave`,
+  `lunarwave-raw`, `lunarwave-egui`. LunarSchem still builds them from its own copy until it
   switches to the git dependency.
 - Checks: format, lints, tests, layers, UI components, headers, brand check and the browser
   build, locally and on GitHub.
 - Source grouped into folders by area (`model/`, `expr/`, `analysis/`, `layout/`, `render/` in
-  `ferrosignal`; `state/`, `paint/`, `interact/`, `menus/`, `analysis/`, `spec/` in
-  `ferrosignal-egui`). Every test now lives in a crate's `tests/` folder and uses the public API.
-- Tested on its own (2026-12-13), with no FerroSchem in the build: every check from a clean
+  `lunarwave`; `state/`, `paint/`, `interact/`, `menus/`, `analysis/`, `spec/` in
+  `lunarwave-egui`). Every test now lives in a crate's `tests/` folder and uses the public API.
+- Tested on its own (2026-12-13), with no LunarSchem in the build: every check from a clean
   clone; real simulator files in `fixtures/raw` read the same whole and streamed and match the
   circuits; about 1.6 million reads of damaged copies with no crash; a 1 million point file keeps
   its narrow spikes when downsampled; the viewer drawn and used frame by frame on every real
   plot; and plots, specs, CSV, measurements, spectra and saved views byte for byte the same as
-  FerroSchem's copies at `127d8f9`. The browser build links and renders the same SVG and CSV as
+  LunarSchem's copies at `127d8f9`. The browser build links and renders the same SVG and CSV as
   the desktop build; it was not opened in a browser.
-- Tag `v0.1.0`: the first one FerroSchem will depend on, made on GitHub once Loki says so.
-- Step 6 built (2026-12-13), workspace version 0.2.0: the standalone app in `apps/ferrosignal`
-  (package `ferrosignal-app`, program `ferrosignal`). Tabs, open by dialog, drop and command line,
+- Tag `v0.1.0`: the first one LunarSchem will depend on, made on GitHub once Loki says so.
+- Step 6 built (2026-12-13), workspace version 0.2.0: the standalone app in `apps/lunarwave`
+  (package `lunarwave-app`, program `lunarwave`). Tabs, open by dialog, drop and command line,
   recent files, overlay of another file, follow a file as it is rewritten (appends new samples
   and keeps the view; a failed read keeps the last good data), saved views beside each file,
-  SVG, PNG and CSV export, six themes and text size, `ferrosignal render` and `ferrosignal info`.
+  SVG, PNG and CSV export, six themes and text size, `lunarwave render` and `lunarwave info`.
   The widget gained the pieces a host draws around the plot, all additive so v0.1.0 users
   build unchanged: `WaveEvent` and `show_toolbar`, the signal browser grouped by hierarchy,
   the side panel with its tabs, cursor readouts, the operating point table and the axis form.
   Tested frame by frame without a screen on every real file; pictures of the main views come
-  from `cargo run -p ferrosignal-app --example screenshots`. Not yet opened in a real window on
+  from `cargo run -p lunarwave-app --example screenshots`. Not yet opened in a real window on
   a desktop. Tagged `v0.2.0` by Loki.
 - Step 7 built (2026-12-13) on branch `feat/vcd-fst-readers`, workspace version 0.3.0: the VCD
-  reader `ferrosignal-vcd`. A plot now has optional digital groups (`Plot::digital`, one per
+  reader `lunarwave-vcd`. A plot now has optional digital groups (`Plot::digital`, one per
   scope, each trace named by its full path such as `tb.dut.count`), left out of saved JSON when
-  empty so older saved data loads as before. `ferrosignal::model::dump::DumpBuilder` turns scopes,
+  empty so older saved data loads as before. `lunarwave::model::dump::DumpBuilder` turns scopes,
   variables and value changes into a plot and keeps the limits on variables, width, scope depth
   and stored changes, so the FST reader can fill the same builder. Real variables become
   analogue signals held between changes. The viewer lists digital traces in the signal browser
@@ -44,11 +51,11 @@ viewer offers the rest in its plot list instead of as chips (`MAX_PLOT_CHIPS`).
   is its real signals in a pane with up to 12 digital traces in lanes below. The app opens
   `.vcd` files, also by their first bytes, and `render` and `info` handle them. Fixtures in
   `fixtures/digital` come from Icarus Verilog.
-- Step 8 built (2026-12-13) on the same branch: the FST reader `ferrosignal-fst`. Published
+- Step 8 built (2026-12-13) on the same branch: the FST reader `lunarwave-fst`. Published
   `fst-reader` 0.17.1 aborts the process on some damaged files (it sets aside memory by sizes
   read from the file) and stops with a panic on others, including an environment attribute that
   the reference writer emits. Loki chose a patched copy: it lives in
-  `crates/ferrosignal-fst/src/fst`, recorded in ATTRIBUTION.md, with every size capped, every
+  `crates/lunarwave-fst/src/fst`, recorded in ATTRIBUTION.md, with every size capped, every
   panic an error and indexing refused by a lint. It fills the same `DumpBuilder` as the VCD
   reader, so the same run read from VCD and FST gives equal traces, and it builds for a browser
   too. Fixtures add three files from the reference FST writer (zlib, FastLZ, LZ4 in a gzip
@@ -56,24 +63,24 @@ viewer offers the rest in its plot list instead of as chips (`MAX_PLOT_CHIPS`).
   damages of the four FST files with the panic guard off. The app opens `.fst` files, also by
   their first bytes.
 - Steps 7 and 8 merged into `main` (2026-12-13, merge commit `4fde551`, Loki's yes) and tagged
-  `v0.3.0` there by Loki. FerroSchem uses both readers from that tag (its step 9).
+  `v0.3.0` there by Loki. LunarSchem uses both readers from that tag (its step 9).
 - Three viewer fixes (2026-12-14, branch `fix/release-bugs`, workspace version 0.3.1, not merged;
   ask Loki first): copying an AC plot as CSV gave nothing, and now writes magnitude in dB and
   phase in degrees per trace (the copy entry is greyed out when no trace is visible); runs of one
   analysis in one file, which shared a plot name, are numbered `(run 1)`, `(run 2)` as they are
   added to a dataset; grouping lanes into a bus orders the bits by the index in their names
   (`d[3]`, `d3`, `d_3`, `v(d3)`, highest first, bus named `d[3:0]`) and keeps the order on screen
-  for other names, with "Reverse Bit Order" in the menu. FerroSchem takes them as tag `v0.3.1`.
-- Fixes from FerroSchem's pre-release test (2026-12-22, workspace version 0.4.3, tagged
+  for other names, with "Reverse Bit Order" in the menu. LunarSchem takes them as tag `v0.3.1`.
+- Fixes from LunarSchem's pre-release test (2026-12-22, workspace version 0.4.3, tagged
   `v0.4.3`): cursors, measurements and CSV read AC traces in dB and degrees; phase is drawn
   dashed; a new result shows outputs and changing nets before supplies and inner nodes
   (`state/default_traces.rs`); on phones nothing is drawn under the legend; the first colours of
   the warm themes are easier to tell apart.
-- FerroSignal mark in the app (2026-12-20, workspace version 0.4.2, tagged `v0.4.2`): the mark from
-  the FerroMicro brand file `ferrosignal.svg` is drawn as shapes (`apps/ferrosignal/src/brand.rs`) at the
-  left of the menu bar and beside the About heading, as FerroSchem now draws it on its Start page
-  and waveform panel. Libraries unchanged; FerroSchem moves to the tag to stay in step.
-- Viewer fixes from FerroSchem desktop testing (2026-12-20, workspace version 0.4.1, tagged
+- LunarWave mark in the app (2026-12-20, workspace version 0.4.2, tagged `v0.4.2`): the mark from
+  the LunarEDA brand file `lunarwave.svg` is drawn as shapes (`apps/lunarwave/src/brand.rs`) at the
+  left of the menu bar and beside the About heading, as LunarSchem now draws it on its Start page
+  and waveform panel. Libraries unchanged; LunarSchem moves to the tag to stay in step.
+- Viewer fixes from LunarSchem desktop testing (2026-12-20, workspace version 0.4.1, tagged
   `v0.4.1`): long legend entries wrap onto rows no taller than half the pane and long names are
   shortened in the middle with the full name on hover (`paint/mod.rs`); the Cursors tab lists
   every overlaid plot (each corner of a corner run) instead of the first; `1/ΔX` is shown only on
@@ -95,24 +102,22 @@ viewer offers the rest in its plot list instead of as chips (`MAX_PLOT_CHIPS`).
     palettes with WCAG AA contrast helpers (`PlotColor::contrast_ratio` / `contrasting_text`),
     automatic line-style cycling (`auto_line_styles`), `thick_traces`, `large_targets`, `X`/`Z`
     digital lane patterns and inline badges across egui/SVG/PNG, accessible canvas summary via
-    `WidgetInfo`, and AccessKit support enabled on desktop (`ferrosignal-app` and
-    `ferroschem-desktop`).
+    `WidgetInfo`, and AccessKit support enabled on desktop (`lunarwave-app` and
+    `lunarschem-desktop`).
 
 ## Renamed (2026-12-25)
-FerroWave is FerroSignal and FerroEDA is FerroMicro, from workspace version 0.5.0: the repository,
-the crates, the program and the names on screen. Other projects already used the old names. A view
-saved as `NAME.raw.ferrowave.json` still opens and is saved again as `NAME.raw.ferrosignal.json`.
-The app starts with fresh settings and an empty list of recent files. FerroSchem needs tag `v0.5.0`.
+The app got a new name at workspace version 0.5.0: the repository, the crates, the program and the
+names on screen. It was renamed once more at 0.6.0, see the top of this file.
 
 ## Version 0.5.1 (2026-12-25)
-The fixes below, released for FerroSchem. *Checked in FerroSchem's web app:* right-drag panning, the
+The fixes below, released for LunarSchem. *Checked in LunarSchem's web app:* right-drag panning, the
 context menu, legend focus with Backspace and undo, hiding from the colour swatch, box zoom and its
 undo, and cursors inside a zoomed range.
 
 ## Usability and panning fixes (2026-12-25)
-- **Panning and zooming (FerroSchem issue 36):** unlocked X panning past the full dataset span and
+- **Panning and zooming (LunarSchem issue 36):** unlocked X panning past the full dataset span and
   immediate Y panning (including Bode phase right axis) without requiring a prior zoom; added
-  `Right-drag` (matching FerroSchem and FerroLayout; stationary right-click still opens the context
+  `Right-drag` (matching LunarSchem and LunarLayout; stationary right-click still opens the context
   menu) and `Space + drag` alongside `Alt/Option + drag` and middle-drag, plus `Grab` cursor feedback,
   mid-drag pan takeover, and `Esc` to cancel box-zoom. Trackpad two-finger scroll now locks to its
   dominant axis so horizontal swipes pan X cleanly without zooming; wheel zoom uses symmetric
@@ -131,15 +136,15 @@ undo, and cursors inside a zoomed range.
   `cargo test --workspace` (including 3 new regression tests), `cargo xtask` checks (`layers`,
   `ui-components`, `headers`, `brand-check`). *Not checked:* standalone desktop window by hand.
 
-## Next (FerroSchem's `plan/ferrowave-split.md`)
-Every step of the split is built: FerroSchem's step 9 (its `wave.load` command on tag `v0.3.0`)
-is on FerroSchem's branch `feat/wave-load-vcd-fst`, waiting for Loki before it merges. Nothing in
-FerroSignal waits on it. When FerroSignal changes next, FerroSchem moves its tag in one commit.
+## Next (LunarSchem's `plan/lunarwave-split.md`)
+Every step of the split is built: LunarSchem's step 9 (its `wave.load` command on tag `v0.3.0`)
+is on LunarSchem's branch `feat/wave-load-vcd-fst`, waiting for Loki before it merges. Nothing in
+LunarWave waits on it. When LunarWave changes next, LunarSchem moves its tag in one commit.
 
 ## Not checked by hand
-The viewer after the move, in FerroSchem's desktop app and web build. The standalone app in a
+The viewer after the move, in LunarSchem's desktop app and web build. The standalone app in a
 real window: native file dialogs, drag and drop, window title and saving settings on exit.
 
 ## Later
 - The app in a browser (plan step 6 lists a web build as later).
-- "Open in FerroSignal" from FerroSchem.
+- "Open in LunarWave" from LunarSchem.

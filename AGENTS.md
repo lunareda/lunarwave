@@ -1,8 +1,8 @@
-# FerroSignal — instructions for agents
+# LunarWave — instructions for agents
 
-FerroSignal is FerroMicro's pure-Rust waveform library and viewer (see `README.md`). FerroSchem
-(`ferromicro/ferroschem`) depends on it by a git dependency pinned to a tag. FerroSignal keeps
-FerroSchem's rules wherever they apply to a library and a standalone app.
+LunarWave is LunarEDA's pure-Rust waveform library and viewer (see `README.md`). LunarSchem
+(`lunareda/lunarschem`) depends on it by a git dependency pinned to a tag. LunarWave keeps
+LunarSchem's rules wherever they apply to a library and a standalone app.
 
 License: **GPL-3.0-or-later**. Every Rust file starts with `// SPDX-License-Identifier: GPL-3.0-or-later`
 (`cargo xtask headers` checks it).
@@ -10,8 +10,8 @@ License: **GPL-3.0-or-later**. Every Rust file starts with `// SPDX-License-Iden
 ## Start and end of every session
 - `plan/STATUS.md` holds where the work stands and the next step. Read it first; update it at the
   end of every task so a new session can carry on. Decisions live in `plan/adr/`; the decisions
-  that created FerroSignal are FerroSchem's ADR 0009 and ADR 0023 and `plan/ferrowave-split.md` in
-  FerroSchem.
+  that created LunarWave are LunarSchem's ADR 0009 and ADR 0023 and `plan/lunarwave-split.md` in
+  LunarSchem.
 
 ## Git
 - Commit, push or tag only when the user asks. Never force-push, and never rewrite history that
@@ -23,7 +23,7 @@ License: **GPL-3.0-or-later**. Every Rust file starts with `// SPDX-License-Iden
 ## No commercial names
 Never mention commercial or closed-source product names or trademarks anywhere in the repository:
 code, comments, test names, docs, Markdown files and commit messages. Describe the feature
-instead. Nominative references to open-source tools and file formats that FerroSignal reads (SPICE
+instead. Nominative references to open-source tools and file formats that LunarWave reads (SPICE
 `.raw`, VCD, FST, ngspice) are fine. `cargo xtask brand-check` knows a list of names, not every
 one, so read what you write too. Run it before every commit, check the message with
 `cargo xtask brand-check --message <file>`, and check commits before a push with
@@ -40,14 +40,14 @@ A crash loses a user's work. This outranks feature work.
 - Every crash fix lands with a regression test.
 
 ## Layers
-`cargo xtask layers` enforces the order `ferrosignal` → `ferrosignal-raw` (and later
-`ferrosignal-vcd`, `ferrosignal-fst`) → `ferrosignal-egui` → `apps/`. A crate depends only on crates
-before it, never on a FerroSchem crate. Only `ferrosignal-egui` may use egui, and no library crate
+`cargo xtask layers` enforces the order `lunarwave` → `lunarwave-raw` (and later
+`lunarwave-vcd`, `lunarwave-fst`) → `lunarwave-egui` → `apps/`. A crate depends only on crates
+before it, never on a LunarSchem crate. Only `lunarwave-egui` may use egui, and no library crate
 uses eframe, winit, wgpu or rfd; only the app does. A new crate goes into the list in
 `xtask/src/main.rs`.
 - **Web is first-class:** the library crates compile to `wasm32-unknown-unknown` (CI checks it):
   no threads, filesystem or process spawning outside `cfg(not(target_arch = "wasm32"))`.
-- **egui version:** keep it the same as FerroSchem's, and bump both together.
+- **egui version:** keep it the same as LunarSchem's, and bump both together.
 
 ## The widget
 - It draws with the host's colours (`WaveChrome`, the plot theme) and its own small controls in
@@ -55,14 +55,14 @@ uses eframe, winit, wgpu or rfd; only the app does. A new crate goes into the li
   `menus/chrome.rs`, `menus/controls.rs` and the plot painter `paint/mod.rs`;
   `cargo xtask ui-components` fails on them. Any
   other exception carries `// ui-components: allow: <reason>`.
-- Control ids stay stable: FerroSchem's web bridge, agent tests and layout snapshots use them.
+- Control ids stay stable: LunarSchem's web bridge, agent tests and layout snapshots use them.
 - Every action a person can take in the viewer must be reachable without the mouse by the host
-  (the app or FerroSchem), so scripts and agents can drive it.
+  (the app or LunarSchem), so scripts and agents can drive it.
 
 ## Saved data and compatibility
 - Keep the JSON field names of saved views, notes and measurements, so views that users saved keep
   loading. A test loads one saved before the split.
-- `.raw` files that FerroSchem reads today keep reading the same way.
+- `.raw` files that LunarSchem reads today keep reading the same way.
 
 ## Dependencies
 GPL-3.0-or-later compatible only (MIT, Apache-2.0, BSD, MPL). Never add GPL-2.0-only,
@@ -83,8 +83,8 @@ proprietary or non-commercial code. Anything ported from another project is reco
 One cohesive job per file, roughly 150 to 650 lines with tests; over 700 is a sign to split.
 
 Each crate's `src/` groups files into folders by area, with `lib.rs` declaring only the folders:
-- `ferrosignal`: `model/`, `expr/`, `analysis/`, `layout/`, `render/` and `spec.rs`.
-- `ferrosignal-egui`: `state/`, `paint/`, `interact/`, `menus/`, `analysis/` and `spec/`.
+- `lunarwave`: `model/`, `expr/`, `analysis/`, `layout/`, `render/` and `spec.rs`.
+- `lunarwave-egui`: `state/`, `paint/`, `interact/`, `menus/`, `analysis/` and `spec/`.
 
 No file is named `extras` or `misc`; name a file for what it holds. Tests that use the public API
 go in the crate's `tests/` folder. A test that needs private items goes in a sibling `tests.rs`
