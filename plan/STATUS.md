@@ -1,5 +1,11 @@
 # LunarWave status
 
+## After 0.6.3 (2026-12-27): Shift and the mouse wheel zoom Y
+- Shift with a mouse wheel did nothing over the plot, on analog panes and lanes alike: with Shift held, egui (and macOS
+  itself) turns the wheel into a sideways scroll, and only the up-and-down part was read. Scrolling over the Y axis
+  always worked. LunarSchem gets it with a new tag.
+- *Checked:* a new test that sends the wheel with Shift, workspace tests, clippy, `xtask` checks. *Not checked:* macOS, Windows.
+
 ## 0.6.3 (2026-12-27): live-results signal selection and vertical zoom on digital logic lanes
 - Includes `0.6.2` vertical zoom/pan on digital logic lanes together with `6e530a5` (re-selecting starting signals while
   live results arrive). LunarSchem pins tag `v0.6.3`.

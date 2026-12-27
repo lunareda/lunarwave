@@ -434,6 +434,52 @@ fn space_drag_pans_x_and_y_freely_and_horizontal_scroll_does_not_zoom() -> TestR
 }
 
 #[test]
+fn shift_and_the_wheel_zoom_y_and_leave_x_alone() -> TestResult {
+    let ds = load_rc()?;
+    let mut wf = WaveformUiState::default();
+    wf.reconcile_dataset(&ds, 1);
+
+    let ctx = egui::Context::default();
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 600.0));
+    let mut canvas_rect = Rect::NOTHING;
+    let run = |wf: &mut WaveformUiState, canvas_rect: &mut Rect, events: Vec<Event>| {
+        let input = RawInput {
+            screen_rect: Some(screen),
+            modifiers: Modifiers::SHIFT,
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let out =
+                    paint_waveform_canvas(ui, &ds, wf, PlotTheme::Dark, &WaveChrome::default());
+                *canvas_rect = out.canvas_rect;
+            });
+        });
+    };
+
+    run(&mut wf, &mut canvas_rect, vec![]);
+    let x_range = wf.x_range;
+    let wheel = Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: Vec2::new(0.0, 1.0),
+        modifiers: Modifiers::SHIFT,
+    };
+    let center = canvas_rect.center();
+    run(
+        &mut wf,
+        &mut canvas_rect,
+        vec![Event::PointerMoved(center), wheel],
+    );
+    for _ in 0..5 {
+        run(&mut wf, &mut canvas_rect, vec![]);
+    }
+    assert!(wf.panes[0].y_range.is_some(), "Shift and the wheel zoom Y");
+    assert_eq!(wf.x_range, x_range, "Shift and the wheel leave X alone");
+    Ok(())
+}
+
+#[test]
 fn shift_plus_zooms_x_and_enabling_cursors_while_zoomed_stays_in_view() -> TestResult {
     let ds = load_rc()?;
     let mut wf = WaveformUiState::default();

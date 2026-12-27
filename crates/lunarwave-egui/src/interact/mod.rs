@@ -540,8 +540,12 @@ fn scroll_zoom(
         && let Some(first_pane) = layout.panes.first()
         && let Some(hover) = response.hover_pos()
     {
-        let (scroll_delta, pinch, now_secs) =
+        let (mut scroll_delta, pinch, now_secs) =
             ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.time));
+        // With Shift held, egui (and macOS itself) turns the wheel into a sideways scroll.
+        if shift_held && scroll_delta.y == 0.0 {
+            scroll_delta.y = std::mem::take(&mut scroll_delta.x);
+        }
         let pinching = (pinch - 1.0).abs() > 0.002;
         // Dominant-axis lock: a mostly-horizontal two-finger swipe pans X without letting
         // minor vertical finger wobble overwrite the pan with a simultaneous X-zoom.
