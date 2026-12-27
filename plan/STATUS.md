@@ -1,13 +1,13 @@
 # LunarWave status
 
-## After 0.6.0 (2026-12-27): axis labels and lane names, found while running the LunarSchem examples
+## 0.6.1 (2026-12-27): axis labels, lane names and readouts, found while running the LunarSchem examples
 - Ticks on a narrow range far from zero have as many decimals as tell them apart (`1.79785V`, `1.79786V`).
   The values under the pointer, at the cursors and in the statistics get the figures their range needs, too
   (`1.797862V`, not `1.8V`).
 - The column left of the lanes grows with the longest name, up to 35 % of the plot. A longer name is shortened in
   its middle, and the pointer shows it whole. On a phone, where the labels are inside the plot, lanes have names too.
 - *Checked:* workspace tests, clippy, `xtask` checks, and on screen in LunarSchem's desktop app on Linux.
-  *Not checked:* macOS, Windows, a browser, a phone. LunarSchem gets it with a new tag.
+  *Not checked:* macOS, Windows, a browser, a phone. LunarSchem needs tag `v0.6.1`.
 
 ## 0.6.0 (2026-12-26): the name is LunarWave
 FerroSignal (first FerroWave) is LunarWave, FerroSchem is LunarSchem, FerroLayout is LunarLayout and
