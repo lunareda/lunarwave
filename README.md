@@ -1,77 +1,110 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<div align="center">
+
+<img src=".github/readme/logo.svg" width="112" alt="">
+
 # LunarWave
 
-LunarWave is a pure-Rust waveform library and viewer for circuit simulation results, from the
-LunarEDA project. It reads SPICE `.raw` files (Binary and ASCII), VCD value change dumps
-and FST files, plots them, measures them and exports SVG and PNG. LunarSchem uses it for its waveform viewer.
+**A fast waveform viewer for circuit simulation.**
 
-License: **GPL-3.0-or-later** (see `LICENSE` and `NOTICE`).
+It opens SPICE `.raw`, VCD and FST files, plots and measures them, and exports what you see.<br>
+A desktop app, a command line and a set of Rust crates.
 
-## Crates
+[![Checks](https://github.com/lunareda/lunarwave/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/lunareda/lunarwave/actions/workflows/check.yml)
+[![Version](https://img.shields.io/github/v/tag/lunareda/lunarwave?label=version&color=fabd2f)](https://github.com/lunareda/lunarwave/tags)
+[![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-fabd2f)](LICENSE)
 
-| Crate | What it holds | Depends on |
-|---|---|---|
-| `lunarwave` | The dataset model, trace expressions, measurements, spectrum, plot layout and the SVG and PNG renderer | nothing else in LunarWave, no UI |
-| `lunarwave-raw` | A bounded reader for SPICE `.raw` files, whole or streamed, with signal filtering and min-max downsampling that keeps narrow spikes | `lunarwave` |
-| `lunarwave-vcd` | A bounded reader for VCD files: scopes, logic variables of any width with their aliases as digital traces, and real variables as analogue signals | `lunarwave` |
-| `lunarwave-fst` | A bounded reader for FST files, the compressed binary form of the same data, giving the same traces as `lunarwave-vcd`; it holds a patched copy of the `fst-reader` crate (see `ATTRIBUTION.md`) | `lunarwave` |
-| `lunarwave-egui` | The interactive viewer widget for egui: plot, cursors, notes, menus, toolbar, signal browser, side panel, overview strip, analysis tabs and saved views | `lunarwave`, egui |
-| `lunarwave-app` (`apps/lunarwave`) | The standalone LunarWave app, program name `lunarwave` | all of the above, eframe, rfd |
+[Guide](https://docs.lunareda.org/guides/lunarwave/) ·
+[LunarSchem](https://github.com/lunareda/lunarschem) ·
+[Report a problem](https://github.com/lunareda/lunarwave/issues)
 
-## The LunarWave app
+<img src=".github/readme/transient.webp" width="960" alt="The LunarWave window with the step response of an RC circuit: its input and output over time, two cursors with their readouts, and the list of signals">
+
+</div>
+
+LunarWave is the waveform viewer inside [LunarSchem](https://github.com/lunareda/lunarschem), and it also works on its own
+with the files of ngspice and of digital simulators.
+
+## What it does
+
+- **Analog and digital on one time axis.** Voltages in panes, logic signals and buses in lanes.
+- **Cursors and measurements.** Two cursors with the difference and slope between them, statistics, rise times, spectrum,
+  and expressions such as `v(out) - v(in)`.
+- **Bode plots and sweeps.** Gain and phase of an AC run, and all the runs of a sweep laid over each other.
+- **Follows a running simulation.** When the file grows, the new samples appear, and your zoom and cursors stay put.
+- **Compares files.** Lay another file over the open one, and show or hide its runs one by one.
+- **Remembers your view.** Signals, panes, cursors and notes are saved beside the file and come back when you open it.
+- **Exports** SVG, PNG and CSV, from the window or the command line.
+- **Made for large files.** Zooming out keeps narrow spikes visible, and damaged files give an error, not a crash.
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/readme/sweep.webp" alt="The output of a circuit with three resistor values, drawn over each other"><br><sub>The runs of a sweep, laid over each other</sub></td>
+    <td width="50%"><img src=".github/readme/ac.webp" alt="A Bode plot in the light theme, with the magnitude and phase of three signals"><br><sub>A Bode plot, in the light theme</sub></td>
+  </tr>
+</table>
+
+## Get it
+
+LunarWave is built into every [LunarSchem download](https://github.com/lunareda/lunarschem/releases/latest). The app of its
+own is built from source, with [Rust](https://rustup.rs) 1.85 or newer.
 
 ```sh
-cargo run --release -p lunarwave-app -- out.raw other.raw   # open files, one tab each
-lunarwave render out.raw -s 'v(out)' -s 'v(in)' --stack -o plot.png
-lunarwave info out.raw                                     # list plots and signals
-lunarwave render run.vcd -s tb.dut.count -o lanes.svg      # digital traces draw as lanes
+cargo install --git https://github.com/lunareda/lunarwave lunarwave-app
 ```
 
-- Open files from the File menu, by dropping them on the window, or on the command line.
-  Recent files are on the start page and in File > Open recent.
-- Overlay another file on the open one: its runs show beside the file's own, labelled with the
-  file's name, and can be shown or hidden one by one.
-- A file the simulator is still writing is followed: when it grows, the new samples are
-  appended and the zoom, cursors and panes stay where they are. A half-written file keeps the
-  last good data on screen. Reload by hand with Ctrl+R.
-- The view of each file (shown signals, panes, cursors, notes, measurements) is saved beside it
-  as `NAME.raw.lunarwave.json` and put back when the file opens again. Turn this off in the
-  File menu.
-- Export the view as SVG, PNG or CSV. Six themes, dark by default, and a text size setting.
-- `cargo run -p lunarwave-app --example screenshots` draws the main views to
-  `target/screenshots` without a screen.
+## Use it
 
-## Depending on LunarWave from git
+```sh
+lunarwave out.raw other.raw                                  # open files, one tab each
+lunarwave info out.raw                                       # list the plots and signals
+lunarwave render out.raw -s 'v(out)' -s 'v(in)' --stack -o plot.png
+lunarwave render run.vcd -s tb.dut.count -o lanes.svg        # digital signals draw as lanes
+```
 
-While the repository is private, cargo's own git client cannot sign in to fetch it. Have cargo
-use the system's `git`, which uses your saved GitHub sign-in, in `.cargo/config.toml` (or with
-`CARGO_NET_GIT_FETCH_WITH_CLI=true`):
+In the window, open files from the File menu or drop them on it. <kbd>Ctrl</kbd>+<kbd>R</kbd> reads a file again.
+The [guide](https://docs.lunareda.org/guides/lunarwave/) covers the viewer's tools and keys.
+
+## Use it in your own program
+
+| Crate | What it holds |
+| :--- | :--- |
+| [`lunarwave`](crates/lunarwave) | The dataset model, expressions, measurements, spectrum, plot layout and the SVG and PNG renderer. No UI |
+| [`lunarwave-raw`](crates/lunarwave-raw) | Reader for SPICE `.raw` files, whole or streamed |
+| [`lunarwave-vcd`](crates/lunarwave-vcd) | Reader for VCD files |
+| [`lunarwave-fst`](crates/lunarwave-fst) | Reader for FST files. It holds a patched copy of the `fst-reader` crate (see [`ATTRIBUTION.md`](ATTRIBUTION.md)) |
+| [`lunarwave-egui`](crates/lunarwave-egui) | The interactive viewer as an egui widget |
+
+Every crate in the table also compiles for the browser (`wasm32-unknown-unknown`). Depend on a tag:
 
 ```toml
-[net]
-git-fetch-with-cli = true
+[dependencies]
+lunarwave = { git = "https://github.com/lunareda/lunarwave", tag = "v0.6.0" }
+lunarwave-raw = { git = "https://github.com/lunareda/lunarwave", tag = "v0.6.0" }
 ```
 
-## Using the widget in an app
+The widget draws the plot and its controls; your app draws the panel around it. It passes in the dataset and a `PlotTheme`,
+the colours for text and borders (`WaveChrome`), a `ControlSink` that records where the controls are, and a `Placement`
+(docked, floating, own window, full page or closed) when the view moves.
 
-The widget draws the plot and its controls. The host draws the panel around it and passes in:
-- the dataset and a `PlotTheme`,
-- `WaveChrome`, the colours for text, accents and borders,
-- a `ControlSink`, where the widget records the ids and places of its controls,
-- a `Placement` (docked, floating, own window, full page, closed) when the view moves.
+## Contributing
 
-## Checks
-
-Every change passes:
+Bug reports and fixes are welcome. [`AGENTS.md`](AGENTS.md) holds the rules of the code, for people and agents alike. Every
+change passes these checks, which GitHub runs again on every push:
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo xtask layers
-cargo xtask ui-components
-cargo xtask headers
-cargo xtask brand-check
+cargo xtask layers && cargo xtask ui-components && cargo xtask headers && cargo xtask brand-check
 cargo check --target wasm32-unknown-unknown -p lunarwave-egui -p lunarwave-raw -p lunarwave-vcd -p lunarwave-fst
 ```
 
-GitHub runs the same checks on every push (`.github/workflows/check.yml`).
+## Licence
+
+LunarWave is free software under [GPL-3.0-or-later](LICENSE); see [`NOTICE`](NOTICE) and [`ATTRIBUTION.md`](ATTRIBUTION.md)
+for the work it builds on. The LunarEDA names and logos follow the [trademark policy](TRADEMARK.md).
+
+<div align="center"><br><sub>Part of <a href="https://github.com/lunareda">LunarEDA</a>:
+<a href="https://github.com/lunareda/lunarschem">LunarSchem</a> · <b>LunarWave</b> ·
+<a href="https://github.com/lunareda/lunarlayout">LunarLayout</a></sub></div>
