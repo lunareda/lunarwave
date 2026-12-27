@@ -5,7 +5,7 @@
 use egui::{RichText, Ui};
 use lunarwave::{
     CursorReadout, SignalData, WaveformDataset, analyze_bode, compute_stats, evaluate_cursors,
-    evaluate_multi_plot_cursors, format_si, resolve_trace_signal,
+    evaluate_multi_plot_cursors, figures_between, format_si, resolve_trace_signal,
 };
 
 use crate::analysis::cursor_curves;
@@ -92,12 +92,13 @@ pub fn show_cursor_readout(
         .map_or("", |s| s.unit.as_str());
     let multi_corner = wf.effective_overlay_plots(dataset).len() > 1;
     let font = small_mono_font_id(ui);
+    let figs = figures_between(readout.cursor_a, readout.cursor_b, 3);
     ui.horizontal_wrapped(|ui| {
         ui.label(
             RichText::new(format!(
                 "A: {}  B: {}  ΔX: {}",
-                format_si(readout.cursor_a, x_unit, 3),
-                format_si(readout.cursor_b, x_unit, 3),
+                format_si(readout.cursor_a, x_unit, figs),
+                format_si(readout.cursor_b, x_unit, figs),
                 format_si(readout.delta_x, x_unit, 3),
             ))
             .font(font.clone())
@@ -115,6 +116,7 @@ pub fn show_cursor_readout(
         let max_traces = if multi_corner { 6 } else { 4 };
         for tr in readout.traces.iter().take(max_traces) {
             if let (Some(va), Some(vb), Some(dy)) = (tr.value_a, tr.value_b, tr.delta_y) {
+                let figs = figures_between(va, vb, 3);
                 let slope =
                     tr.slope
                         .filter(|_| has_slope(&tr.unit))
@@ -128,8 +130,8 @@ pub fn show_cursor_readout(
                     RichText::new(format!(
                         "{} [A={} B={} Δ={}{slope}]",
                         tr.name,
-                        format_si(va, &tr.unit, 3),
-                        format_si(vb, &tr.unit, 3),
+                        format_si(va, &tr.unit, figs),
+                        format_si(vb, &tr.unit, figs),
                         format_si(dy, &tr.unit, 3),
                     ))
                     .font(font.clone())
@@ -213,13 +215,14 @@ fn stats_text(
     match data {
         SignalData::Real(ys) => {
             let s = compute_stats(xs, ys, x_range)?;
+            let figs = figures_between(s.min, s.max, 3);
             Some(format!(
                 "min: {}\nmax: {}\npp:  {}\navg: {}\nrms: {}",
-                format_si(s.min, unit, 3),
-                format_si(s.max, unit, 3),
+                format_si(s.min, unit, figs),
+                format_si(s.max, unit, figs),
                 format_si(s.peak_to_peak, unit, 3),
-                format_si(s.mean, unit, 3),
-                format_si(s.rms, unit, 3),
+                format_si(s.mean, unit, figs),
+                format_si(s.rms, unit, figs),
             ))
         }
         SignalData::Complex(cs) => {

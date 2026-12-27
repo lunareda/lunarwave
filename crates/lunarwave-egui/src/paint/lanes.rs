@@ -3,10 +3,13 @@
 //! geometry comes from the waveform crate; this file only paints it with egui.
 
 use egui::{Align2, CornerRadius, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
-use lunarwave::{LaneLevel, LayoutLane, LayoutPane, PlotColor, PlotLayout, format_si};
+use lunarwave::{
+    LaneLevel, LayoutLane, LayoutPane, PlotColor, PlotLayout, elide_middle, figures_between,
+    format_si,
+};
 
 use crate::interact::to_egui_rect;
-use crate::paint::to_color32;
+use crate::paint::{paint_tip, to_color32};
 
 /// Where the high and low lines of a lane sit, and its middle, in screen pixels.
 fn lane_rows(origin: Pos2, lane: &LayoutLane) -> (f32, f32, f32) {
@@ -44,6 +47,7 @@ pub fn paint_pane_extras(
             pane_rect,
             font_size,
             thick_traces,
+            hovered_pos,
         );
         paint_own_x(painter, origin, layout, pane, pane_rect, font_size);
         paint_y_cursors(
@@ -63,6 +67,7 @@ pub fn paint_pane_extras(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_lanes(
     painter: &Painter,
     origin: Pos2,
@@ -71,18 +76,37 @@ fn paint_lanes(
     pane_rect: Rect,
     font_size: f32,
     thick_traces: bool,
+    hovered_pos: Option<Pos2>,
 ) {
-    let char_w = font_size * 0.6;
+    let char_w = painter.fonts(|f| f.glyph_width(&FontId::monospace(font_size), 'n'));
+    let char_w = char_w.max(1.0);
+    let muted = to_color32(layout.palette.text_muted);
+    // Beside the lanes, or above the wave when there is no room beside it.
+    let names = if layout.labels_inside {
+        pane_rect.width() * 0.5
+    } else {
+        pane_rect.left() - origin.x - 8.0
+    };
+    let max_chars = (names / char_w).floor().max(5.0) as usize;
+    let mut tip = None;
+    let mut names_to_draw = Vec::new();
     let stroke_w = if thick_traces { 2.0_f32 } else { 1.3_f32 };
     for lane in &pane.lanes {
         let (high, low, mid) = lane_rows(origin, lane);
-        painter.text(
-            Pos2::new(pane_rect.left() - 6.0, mid),
-            Align2::RIGHT_CENTER,
-            &lane.label,
-            FontId::monospace(font_size),
-            to_color32(layout.palette.text_muted),
-        );
+        let (label, full) = elide_middle(&lane.label, max_chars);
+        let (at, align) = if layout.labels_inside {
+            (Pos2::new(pane_rect.left() + 4.0, mid), Align2::LEFT_CENTER)
+        } else {
+            (Pos2::new(pane_rect.left() - 6.0, mid), Align2::RIGHT_CENTER)
+        };
+        let galley = painter.layout_no_wrap(label, FontId::monospace(font_size), muted);
+        let label_rect = align.anchor_size(at, galley.size());
+        if let (Some(full), Some(pos)) = (full, hovered_pos)
+            && label_rect.contains(pos)
+        {
+            tip = Some((full, label_rect));
+        }
+        names_to_draw.push((label_rect, galley));
         let mut previous: Option<LaneLevel> = None;
         for seg in &lane.segments {
             let color = to_color32(level_color(seg.level, lane.color, layout));
@@ -201,6 +225,28 @@ fn paint_lanes(
             previous = Some(seg.level);
         }
     }
+    for (rect, galley) in names_to_draw {
+        if layout.labels_inside {
+            let ground = to_color32(layout.palette.plot_bg).linear_multiply(0.84);
+            painter.rect_filled(
+                rect.expand2(Vec2::new(2.0, 1.0)),
+                CornerRadius::same(2),
+                ground,
+            );
+        }
+        painter.galley(rect.min, galley, muted);
+    }
+    if let Some((full, rect)) = tip {
+        let pal = &layout.palette;
+        paint_tip(
+            painter,
+            full,
+            font_size,
+            pal,
+            |_| rect.left(),
+            rect.bottom() + 2.0,
+        );
+    }
 }
 
 fn paint_own_x(
@@ -282,10 +328,11 @@ fn paint_y_cursors(
         return;
     }
     let unit = pane.y_unit.as_str();
+    let figs = figures_between(pane.y_min, pane.y_max, 4);
     let mut parts: Vec<String> = pane
         .y_cursors
         .iter()
-        .map(|c| format!("{} {}", c.label, format_si(c.value, unit, 4)))
+        .map(|c| format!("{} {}", c.label, format_si(c.value, unit, figs)))
         .collect();
     if let [a, b] = pane.y_cursors.as_slice() {
         parts.push(format!("dY {}", format_si(b.value - a.value, unit, 4)));

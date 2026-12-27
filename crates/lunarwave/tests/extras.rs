@@ -35,7 +35,9 @@ fn lanes_an_xy_pane_and_live_rows_come_from_one_plot() -> Result<(), Box<dyn Err
     let mut plot = plot();
     let mut bus = TraceSpec::real("count".to_owned());
     bus.bus = vec!["v(q1)".to_owned(), "v(q0)".to_owned()];
-    let mut lanes = PaneSpec::new(vec![bus, TraceSpec::real("v(q0)".to_owned())]);
+    let mut low = TraceSpec::real("v(q0)".to_owned());
+    low.label = Some("tb_counter.dut.stage_0.low_bit".to_owned());
+    let mut lanes = PaneSpec::new(vec![bus, low]);
     lanes.mode = PaneMode::Lanes {
         radix: Radix::Decimal,
     };
@@ -63,7 +65,9 @@ fn lanes_an_xy_pane_and_live_rows_come_from_one_plot() -> Result<(), Box<dyn Err
         .as_ref()
         .ok_or("no X axis on the X-Y pane")?;
     assert_eq!(own.label, "v(in)");
-    assert!(render_plot_svg(&plot, &spec)?.contains("X: v(in)"));
+    // The whole name fits beside its lane.
+    let svg = render_plot_svg(&plot, &spec)?;
+    assert!(svg.contains("X: v(in)") && svg.contains(">tb_counter.dut.stage_0.low_bit<"));
 
     let points = append_samples(&mut plot, &[vec![5.0, 1.8, 1.8, 2.5, 0.0]])?;
     assert_eq!(points, 6);

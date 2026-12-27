@@ -45,7 +45,7 @@ fn format_plain_decimal(value: f64, unit: &str, sig_figs: usize) -> String {
     if abs < 1e-12 {
         return format!("0{unit}");
     }
-    let figs = sig_figs.clamp(1, 8);
+    let figs = sig_figs.clamp(1, 12);
     let decimals = if abs >= 100.0 {
         figs.saturating_sub(3)
     } else if abs >= 10.0 {
@@ -68,6 +68,21 @@ fn format_plain_decimal(value: f64, unit: &str, sig_figs: usize) -> String {
         num = "0".to_owned();
     }
     format!("{num}{unit}")
+}
+
+/// The significant figures that show values between `a` and `b` with `figs` figures of the distance
+/// between them: more than `figs` when that distance is small and far from zero.
+///
+/// - `figures_between(0.0, 1.8, 3)` -> `3`
+/// - `figures_between(1.79781, 1.79789, 3)` -> `7`
+#[must_use]
+pub fn figures_between(a: f64, b: f64, figs: usize) -> usize {
+    let more = (a.abs().max(b.abs()) / (b - a).abs()).log10().floor();
+    if more.is_finite() && more > 0.0 {
+        figs.saturating_add(more as usize).min(12)
+    } else {
+        figs
+    }
 }
 
 /// Format `value` with engineering SI prefixes (`f`..`T`) and `unit`.
@@ -109,7 +124,7 @@ pub fn format_si(value: f64, unit: &str, sig_figs: usize) -> String {
         .unwrap_or((1e-15, "f"));
 
     let scaled = value / scale;
-    let figs = sig_figs.clamp(1, 8);
+    let figs = sig_figs.clamp(1, 12);
     let mag = scaled.abs();
     let decimals = if mag >= 100.0 {
         figs.saturating_sub(3)
@@ -185,6 +200,9 @@ pub fn compute_linear_ticks_with_step(
         return AxisTickSet::default();
     }
 
+    // As many figures as tell one tick from the next, which a narrow range far from zero needs.
+    let far = lo.abs().max(hi.abs());
+    let figs = figures_between(far - step, far, 2).max(4);
     let start_idx = (lo / step).ceil() as i64;
     let end_idx = (hi / step).floor() as i64;
     let mut major = Vec::new();
@@ -196,7 +214,7 @@ pub fn compute_linear_ticks_with_step(
         }
         major.push(AxisTick {
             value: v,
-            label: format_si(v, unit, 4),
+            label: format_si(v, unit, figs),
         });
         idx = idx.saturating_add(1);
     }
@@ -205,7 +223,7 @@ pub fn compute_linear_ticks_with_step(
         let mid = 0.5 * (lo + hi);
         major.push(AxisTick {
             value: mid,
-            label: format_si(mid, unit, 4),
+            label: format_si(mid, unit, figs),
         });
     }
 

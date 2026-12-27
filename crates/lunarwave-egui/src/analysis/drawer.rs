@@ -3,8 +3,8 @@
 
 use egui::{RichText, Stroke, Vec2};
 use lunarwave::{
-    MeasureKind, SignalData, SpectrumWindow, WaveformDataset, evaluate_cursors, format_si,
-    resolve_trace_signal,
+    MeasureKind, SignalData, SpectrumWindow, WaveformDataset, evaluate_cursors, figures_between,
+    format_si, resolve_trace_signal,
 };
 
 use crate::analysis::export_csv::measurements_csv;
@@ -131,10 +131,11 @@ pub fn show_cursors_tab(
         }
     };
     let font = small_mono_font_id(ui);
+    let figs = figures_between(readout.cursor_a, readout.cursor_b, 4);
     let mut lines = format!(
         "A   {}\nB   {}\nΔX  {}",
-        format_si(readout.cursor_a, x_unit, 4),
-        format_si(readout.cursor_b, x_unit, 4),
+        format_si(readout.cursor_a, x_unit, figs),
+        format_si(readout.cursor_b, x_unit, figs),
         format_si(readout.delta_x, x_unit, 4),
     );
     // A frequency only means something across time; over a voltage or other sweep it is left
@@ -156,8 +157,12 @@ pub fn show_cursors_tab(
         .show(ui, |ui| {
             for tr in &readout.traces {
                 heading(ui, theme, &tr.name);
-                let show = |v: Option<f64>, unit: &str| {
-                    v.map_or_else(|| "—".to_owned(), |v| format_si(v, unit, 4))
+                let figs = match (tr.value_a, tr.value_b) {
+                    (Some(a), Some(b)) => figures_between(a, b, 4),
+                    _ => 4,
+                };
+                let show = |v: Option<f64>, unit: &str, figs: usize| {
+                    v.map_or_else(|| "—".to_owned(), |v| format_si(v, unit, figs))
                 };
                 let slope_unit = if x_unit.is_empty() {
                     tr.unit.clone()
@@ -166,12 +171,12 @@ pub fn show_cursors_tab(
                 };
                 let mut values = format!(
                     "A   {}\nB   {}\nΔY  {}",
-                    show(tr.value_a, &tr.unit),
-                    show(tr.value_b, &tr.unit),
-                    show(tr.delta_y, &tr.unit),
+                    show(tr.value_a, &tr.unit, figs),
+                    show(tr.value_b, &tr.unit, figs),
+                    show(tr.delta_y, &tr.unit, 4),
                 );
                 if has_slope(&tr.unit) {
-                    values.push_str(&format!("\nΔY/ΔX {}", show(tr.slope, &slope_unit)));
+                    values.push_str(&format!("\nΔY/ΔX {}", show(tr.slope, &slope_unit, 4)));
                 }
                 ui.label(
                     RichText::new(values)

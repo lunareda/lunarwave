@@ -52,6 +52,7 @@ pub use layout::{
     LaneLevel, LayoutCursor, LayoutLane, LayoutLaneSegment, LayoutNote, LayoutOwnX, LayoutPane,
     LayoutPolyline, LayoutRightAxis, LayoutTick, LayoutYCursor, PlotLayout,
     build_layout_with_extra, build_multi_plot_layout, build_plot_layout, clean_plot_title,
+    elide_middle,
 };
 pub use model::digital::{DigitalChange, DigitalTrace, LogicWord, Radix, format_word};
 pub use model::live::append_samples;
@@ -59,7 +60,8 @@ pub use model::notes::{NoteAnchor, PlotNote, note_at};
 pub use model::sweep::{FamilyMember, SweepFamily, SweepValue, parse_sweep_label, sweep_family};
 pub use model::units::{
     AxisTick, AxisTickSet, MAX_MINOR_TICKS, MAX_TICKS, compute_linear_ticks,
-    compute_linear_ticks_with_step, compute_log10_ticks, compute_log10_ticks_with_minor, format_si,
+    compute_linear_ticks_with_step, compute_log10_ticks, compute_log10_ticks_with_minor,
+    figures_between, format_si,
 };
 pub use model::{
     Complex64, DigitalLevel, MAX_PLOT_CHIPS, MAX_PLOTS_PER_DATASET, MAX_POINTS_PER_SIGNAL,
