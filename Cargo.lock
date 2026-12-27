@@ -1794,7 +1794,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lunarwave"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1803,7 +1803,7 @@ dependencies = [
 
 [[package]]
 name = "lunarwave-app"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "eframe",
  "egui",
@@ -1821,7 +1821,7 @@ dependencies = [
 
 [[package]]
 name = "lunarwave-egui"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "egui",
  "lunarwave",
@@ -1832,7 +1832,7 @@ dependencies = [
 
 [[package]]
 name = "lunarwave-fst"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "lunarwave",
  "lunarwave-vcd",
@@ -1844,7 +1844,7 @@ dependencies = [
 
 [[package]]
 name = "lunarwave-raw"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "lunarwave",
  "serde",
@@ -1853,7 +1853,7 @@ dependencies = [
 
 [[package]]
 name = "lunarwave-vcd"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "lunarwave",
  "thiserror 2.0.21",
@@ -4120,7 +4120,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.6.2"
+version = "0.6.3"
 
 [[package]]
 name = "yoke"

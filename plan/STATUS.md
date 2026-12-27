@@ -1,5 +1,9 @@
 # LunarWave status
 
+## 0.6.3 (2026-12-27): live-results signal selection and vertical zoom on digital logic lanes
+- Includes `0.6.2` vertical zoom/pan on digital logic lanes together with `6e530a5` (re-selecting starting signals while
+  live results arrive). LunarSchem pins tag `v0.6.3`.
+
 ## 0.6.2 (2026-12-27): vertical zoom and pan on digital logic lanes
 - Logic-lane panes now map lanes onto `y_range` in lane-index coordinates (default up to 30 px per lane, down to 8 px when
   zoomed out), so left-axis pinch/scroll zoom, Shift+scroll, box-zoom, vertical pan, and Fit work on digital panes just as
@@ -14,6 +18,8 @@
 ## After 0.6.1 (2026-12-27): every command and option of the program tested
 25 scripted runs on Linux on the fixtures. `render --help` and `info --help` show the help, a mistyped command is an error
 (it opened a window), and `render` refuses to write over its input. *Not checked:* macOS, Windows.
+- The signals a new result starts with are chosen again while results arrive, as long as nobody changed them. An output that
+  was still at rest in the first results was left out in LunarSchem. LunarSchem gets it with a new tag.
 
 ## 0.6.1 (2026-12-27): axis labels, lane names and readouts, found while running the LunarSchem examples
 - Ticks on a narrow range far from zero have as many decimals as tell them apart (`1.79785V`, `1.79786V`).

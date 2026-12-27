@@ -274,3 +274,46 @@ fn the_viewer_draws_every_real_plot_and_zooms_with_the_wheel() -> TestResult {
     }
     Ok(())
 }
+
+/// The first signals are chosen while results arrive, when the output may not have moved yet.
+#[test]
+fn the_first_signals_follow_live_results_until_they_are_changed() -> TestResult {
+    let results = |points: usize| -> Result<WaveformDataset, Box<dyn Error>> {
+        let mut text = format!(
+            "Title: t\nPlotname: Transient Analysis\nFlags: real\nNo. Variables: 5\nNo. Points: {points}\n\
+             Variables:\n\t0\ttime\ttime\n\t1\tv(vdd)\tvoltage\n\t2\tv(clk)\tvoltage\n\t3\tv(rst)\tvoltage\n\
+             \t4\tv(led)\tvoltage\nValues:\n"
+        );
+        for i in 0..points {
+            let led = i32::from(i > 5);
+            text.push_str(&format!(
+                "{i}\t{i}\n\t1.8\n\t{}\n\t{}\n\t{led}\n",
+                i % 2,
+                i.min(1)
+            ));
+        }
+        Ok(parse_raw_bytes(text.as_bytes())?)
+    };
+    let shown = |st: &WaveformUiState| -> Vec<String> {
+        let traces = st.panes.iter().flat_map(|p| &p.traces);
+        traces.map(|t| t.display_name().to_owned()).collect()
+    };
+    let mut st = WaveformUiState::default();
+    st.extras.live = true;
+    st.reconcile_dataset(&results(4)?, 1);
+    assert_eq!(shown(&st), ["v(vdd)", "v(clk)", "v(rst)"]);
+    let mut chosen = st.clone();
+    if let Some(pane) = chosen.panes.first_mut() {
+        pane.traces.truncate(1);
+    }
+    for (view, expected) in [
+        (&mut st, vec!["v(clk)", "v(rst)", "v(led)"]),
+        (&mut chosen, vec!["v(vdd)"]),
+    ] {
+        view.reconcile_dataset(&results(9)?, 2);
+        view.extras.live = false;
+        view.reconcile_dataset(&results(10)?, 3);
+        assert_eq!(shown(view), expected);
+    }
+    Ok(())
+}
