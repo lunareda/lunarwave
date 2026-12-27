@@ -13,7 +13,7 @@ use egui::{
 use lunarwave::{
     LayoutPane, LayoutTick, LineStyle, MAX_PLOT_DIM, MIN_PLOT_DIM, PlotColor, PlotLayout,
     PlotTheme, SignalData, ThemePalette, WaveformDataset, build_layout_with_extra, elide_middle,
-    format_si, resolve_trace_signal, value_at_x,
+    figures_between, format_si, resolve_trace_signal, value_at_x,
 };
 
 use crate::interact::drag::{process_extra_interactions, show_note_editor};
@@ -361,8 +361,9 @@ pub fn paint_waveform_canvas(
         layout.title.as_str()
     };
     let cursor_summary = if state.cursors_enabled {
-        let a = format_si(state.cursor_a, &layout.x_unit, 3);
-        let b = format_si(state.cursor_b, &layout.x_unit, 3);
+        let figs = figures_between(state.cursor_a, state.cursor_b, 3);
+        let a = format_si(state.cursor_a, &layout.x_unit, figs);
+        let b = format_si(state.cursor_b, &layout.x_unit, figs);
         let dx = format_si(state.cursor_b - state.cursor_a, &layout.x_unit, 3);
         format!(", cursor A {a}, cursor B {b}, delta {dx}")
     } else {
@@ -1265,9 +1266,12 @@ fn paint_layout_into_egui(
         );
         let overlay_plots = state.effective_overlay_plots(dataset);
         let multi_corner = overlay_plots.len() > 1;
-        let mut lines = vec![format!("x = {}", format_si(hx, &layout.x_unit, 3))];
+        let figs = figures_between(layout.x_min, layout.x_max, 3);
+        let mut lines = vec![format!("x = {}", format_si(hx, &layout.x_unit, figs))];
         let mut entry_count = 0usize;
-        'outer: for pane in &state.panes {
+        'outer: for (at, pane) in state.panes.iter().enumerate() {
+            let shown = layout.panes.get(at);
+            let figs = shown.map_or(3, |p| figures_between(p.y_min, p.y_max, 3));
             for tr in pane.traces.iter().filter(|t| t.visible) {
                 for &p_idx in &overlay_plots {
                     let Some(src_plot) = dataset.plots.get(p_idx) else {
@@ -1287,7 +1291,7 @@ fn paint_layout_into_egui(
                     match &sig.data {
                         SignalData::Real(ys) => {
                             if let Some(v) = value_at_x(&xs, ys, hx) {
-                                lines.push(format!("{name} = {}", format_si(v, &sig.unit, 3)));
+                                lines.push(format!("{name} = {}", format_si(v, &sig.unit, figs)));
                                 entry_count += 1;
                             }
                         }

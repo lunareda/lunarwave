@@ -48,3 +48,11 @@ fn linear_and_log10_ticks_stay_bounded_and_within_range() {
     assert!(log_set.minor.iter().any(|&v| (v - 30.0).abs() < 1e-6));
     assert!(log_set.minor.iter().any(|&v| (v - 70.0).abs() < 1e-6));
 }
+
+#[test]
+fn a_value_is_read_with_the_figures_its_range_needs() {
+    assert_eq!(figures_between(0.0, 1.8, 3), 3);
+    assert_eq!(figures_between(1.8, 1.8, 3), 3);
+    let figs = figures_between(1.79781, 1.79789, 3);
+    assert_eq!(format_si(1.797_862, "V", figs), "1.797862V");
+}

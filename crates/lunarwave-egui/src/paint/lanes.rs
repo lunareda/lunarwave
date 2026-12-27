@@ -4,7 +4,8 @@
 
 use egui::{Align2, CornerRadius, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
 use lunarwave::{
-    LaneLevel, LayoutLane, LayoutPane, PlotColor, PlotLayout, elide_middle, format_si,
+    LaneLevel, LayoutLane, LayoutPane, PlotColor, PlotLayout, elide_middle, figures_between,
+    format_si,
 };
 
 use crate::interact::to_egui_rect;
@@ -327,10 +328,11 @@ fn paint_y_cursors(
         return;
     }
     let unit = pane.y_unit.as_str();
+    let figs = figures_between(pane.y_min, pane.y_max, 4);
     let mut parts: Vec<String> = pane
         .y_cursors
         .iter()
-        .map(|c| format!("{} {}", c.label, format_si(c.value, unit, 4)))
+        .map(|c| format!("{} {}", c.label, format_si(c.value, unit, figs)))
         .collect();
     if let [a, b] = pane.y_cursors.as_slice() {
         parts.push(format!("dY {}", format_si(b.value - a.value, unit, 4)));
