@@ -1,5 +1,16 @@
 # LunarWave status
 
+## 0.6.2 (2026-12-27): vertical zoom and pan on digital logic lanes
+- Logic-lane panes now map lanes onto `y_range` in lane-index coordinates (default up to 30 px per lane, down to 8 px when
+  zoomed out), so left-axis pinch/scroll zoom, Shift+scroll, box-zoom, vertical pan, and Fit work on digital panes just as
+  on analog panes.
+- Double-clicking the left Y-axis on a logic-lane pane resets `y_range` instead of opening the numeric analog axis dialog.
+- Clipped lane waveforms, labels, readouts, and drag-reorder hit rects to pane bounds, and skipped off-screen lanes in
+  SVG/PNG export.
+- *Checked:* `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`,
+  `xtask layers`, `ui-components`, `headers`, `brand-check`, and live testing in LunarSchem desktop on macOS.
+  *Not checked:* Linux, Windows, browser, phone. LunarSchem pins tag `v0.6.2`.
+
 ## After 0.6.1 (2026-12-27): every command and option of the program tested
 25 scripted runs on Linux on the fixtures. `render --help` and `info --help` show the help, a mistyped command is an error
 (it opened a window), and `render` refuses to write over its input. *Not checked:* macOS, Windows.

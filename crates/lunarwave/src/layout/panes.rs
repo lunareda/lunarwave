@@ -73,8 +73,10 @@ pub struct LayoutLane {
     pub segments: Vec<LayoutLaneSegment>,
 }
 
-/// Tallest a lane is drawn.
+/// Tallest a lane is drawn by default (before vertical zoom).
 const MAX_LANE_HEIGHT: f32 = 30.0;
+/// Shortest a lane can shrink to when zooming out vertically.
+const MIN_LANE_HEIGHT: f32 = 8.0;
 
 fn empty_pane(pane_spec: &PaneSpec, rect: PlotRect) -> LayoutPane {
     LayoutPane {
@@ -156,7 +158,24 @@ pub(crate) fn build_lanes_pane(
     if visible.is_empty() {
         return Ok(pane);
     }
-    let lane_h = (rect.h / visible.len() as f32).min(MAX_LANE_HEIGHT);
+    let count = visible.len();
+    let default_h = (rect.h / count as f32).clamp(1.0, MAX_LANE_HEIGHT);
+    let default_span = f64::from(rect.h / default_h);
+    let default_y_max = count as f64;
+    let default_y_min = default_y_max - default_span;
+    let (y_min, y_max) = match pane_spec.y_range {
+        Some((lo, hi)) if lo.is_finite() && hi.is_finite() && hi > lo => {
+            let min_span = 1.0_f64;
+            let max_span = f64::from(rect.h / MIN_LANE_HEIGHT).max(default_span);
+            let span = (hi - lo).clamp(min_span, max_span);
+            let mid = (lo + hi) * 0.5;
+            (mid - span * 0.5, mid + span * 0.5)
+        }
+        _ => (default_y_min, default_y_max),
+    };
+    pane.y_min = y_min;
+    pane.y_max = y_max;
+    let lane_h = (rect.h / (y_max - y_min) as f32).max(1.0);
     let to_px = |t: f64| {
         map_x_norm(t, x_min, x_max, x_scale).map(|u| rect.x + (u.clamp(0.0, 1.0) as f32) * rect.w)
     };
@@ -185,12 +204,14 @@ pub(crate) fn build_lanes_pane(
                 text: format_word(seg.value, radix),
             });
         }
+        let lane_top_y = (count - idx) as f64;
+        let top = rect.y + (y_max - lane_top_y) as f32 * lane_h;
         pane.lanes.push(LayoutLane {
             label: trace.label.clone().unwrap_or_else(|| trace.signal.clone()),
             color: trace
                 .color
                 .unwrap_or_else(|| palette.trace_colors[idx % palette.trace_colors.len()]),
-            top: rect.y + idx as f32 * lane_h,
+            top,
             height: lane_h,
             width: digital.width,
             segments,

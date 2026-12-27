@@ -91,7 +91,23 @@ fn paint_lanes(
     let mut tip = None;
     let mut names_to_draw = Vec::new();
     let stroke_w = if thick_traces { 2.0_f32 } else { 1.3_f32 };
+    let plot_painter = painter.with_clip_rect(pane_rect.intersect(painter.clip_rect()));
+    let label_clip = if layout.labels_inside {
+        pane_rect
+    } else {
+        Rect::from_min_max(
+            Pos2::new(origin.x, pane_rect.top()),
+            Pos2::new(pane_rect.left(), pane_rect.bottom()),
+        )
+    }
+    .intersect(painter.clip_rect());
+    let label_painter = painter.with_clip_rect(label_clip);
     for lane in &pane.lanes {
+        let lane_top = origin.y + lane.top;
+        let lane_bottom = lane_top + lane.height;
+        if lane_bottom <= pane_rect.top() || lane_top >= pane_rect.bottom() {
+            continue;
+        }
         let (high, low, mid) = lane_rows(origin, lane);
         let (label, full) = elide_middle(&lane.label, max_chars);
         let (at, align) = if layout.labels_inside {
@@ -99,10 +115,10 @@ fn paint_lanes(
         } else {
             (Pos2::new(pane_rect.left() - 6.0, mid), Align2::RIGHT_CENTER)
         };
-        let galley = painter.layout_no_wrap(label, FontId::monospace(font_size), muted);
+        let galley = label_painter.layout_no_wrap(label, FontId::monospace(font_size), muted);
         let label_rect = align.anchor_size(at, galley.size());
         if let (Some(full), Some(pos)) = (full, hovered_pos)
-            && label_rect.contains(pos)
+            && label_rect.intersect(label_clip).contains(pos)
         {
             tip = Some((full, label_rect));
         }
@@ -122,18 +138,18 @@ fn paint_lanes(
             if let (Some(prev), Some(now)) = (previous.and_then(row), row(seg.level))
                 && (prev - now).abs() > 0.5
             {
-                painter.line_segment([Pos2::new(x0, prev), Pos2::new(x0, now)], stroke);
+                plot_painter.line_segment([Pos2::new(x0, prev), Pos2::new(x0, now)], stroke);
             }
             match seg.level {
                 LaneLevel::High => {
-                    painter.line_segment([Pos2::new(x0, high), Pos2::new(x1, high)], stroke);
+                    plot_painter.line_segment([Pos2::new(x0, high), Pos2::new(x1, high)], stroke);
                 }
                 LaneLevel::Low => {
-                    painter.line_segment([Pos2::new(x0, low), Pos2::new(x1, low)], stroke);
+                    plot_painter.line_segment([Pos2::new(x0, low), Pos2::new(x1, low)], stroke);
                 }
                 LaneLevel::Unknown => {
-                    painter.line_segment([Pos2::new(x0, high), Pos2::new(x1, high)], stroke);
-                    painter.line_segment([Pos2::new(x0, low), Pos2::new(x1, low)], stroke);
+                    plot_painter.line_segment([Pos2::new(x0, high), Pos2::new(x1, high)], stroke);
+                    plot_painter.line_segment([Pos2::new(x0, low), Pos2::new(x1, low)], stroke);
                     let hatch_stroke =
                         Stroke::new((stroke_w * 0.8).max(1.0), color.gamma_multiply(0.7));
                     let seg_w = (x1 - x0).max(0.0);
@@ -142,7 +158,7 @@ fn paint_lanes(
                         let hx = x0 + s as f32 * 6.0;
                         let hx2 = (hx + 5.0).min(x1);
                         if hx2 > hx + 0.5 {
-                            painter.line_segment(
+                            plot_painter.line_segment(
                                 [Pos2::new(hx, low), Pos2::new(hx2, high)],
                                 hatch_stroke,
                             );
@@ -153,12 +169,12 @@ fn paint_lanes(
                             Pos2::new((x0 + x1) * 0.5, mid),
                             Vec2::new(char_w + 4.0, font_size + 2.0),
                         );
-                        painter.rect_filled(
+                        plot_painter.rect_filled(
                             badge,
                             CornerRadius::same(2),
                             to_color32(layout.palette.plot_bg),
                         );
-                        painter.text(
+                        plot_painter.text(
                             badge.center(),
                             Align2::CENTER_CENTER,
                             "X",
@@ -168,7 +184,7 @@ fn paint_lanes(
                     }
                 }
                 LaneLevel::HighZ => {
-                    painter.extend(Shape::dashed_line(
+                    plot_painter.extend(Shape::dashed_line(
                         &[Pos2::new(x0, mid), Pos2::new(x1, mid)],
                         stroke,
                         4.0,
@@ -179,12 +195,12 @@ fn paint_lanes(
                             Pos2::new((x0 + x1) * 0.5, mid),
                             Vec2::new(char_w + 4.0, font_size + 2.0),
                         );
-                        painter.rect_filled(
+                        plot_painter.rect_filled(
                             badge,
                             CornerRadius::same(2),
                             to_color32(layout.palette.plot_bg),
                         );
-                        painter.text(
+                        plot_painter.text(
                             badge.center(),
                             Align2::CENTER_CENTER,
                             "Z",
@@ -209,10 +225,10 @@ fn paint_lanes(
                     } else {
                         egui::Color32::TRANSPARENT
                     };
-                    painter.add(Shape::convex_polygon(outline, fill, stroke));
+                    plot_painter.add(Shape::convex_polygon(outline, fill, stroke));
                     let text_w = seg.text.chars().count() as f32 * char_w;
                     if seg.level == LaneLevel::Value && x1 - x0 > text_w + 6.0 {
-                        painter.text(
+                        plot_painter.text(
                             Pos2::new((x0 + x1) * 0.5, mid),
                             Align2::CENTER_CENTER,
                             &seg.text,
@@ -228,13 +244,13 @@ fn paint_lanes(
     for (rect, galley) in names_to_draw {
         if layout.labels_inside {
             let ground = to_color32(layout.palette.plot_bg).linear_multiply(0.84);
-            painter.rect_filled(
+            label_painter.rect_filled(
                 rect.expand2(Vec2::new(2.0, 1.0)),
                 CornerRadius::same(2),
                 ground,
             );
         }
-        painter.galley(rect.min, galley, muted);
+        label_painter.galley(rect.min, galley, muted);
     }
     if let Some((full, rect)) = tip {
         let pal = &layout.palette;
@@ -381,7 +397,8 @@ fn paint_lane_readout(
     pos: Pos2,
     font_size: f32,
 ) {
-    painter.line_segment(
+    let readout_painter = painter.with_clip_rect(pane_rect.intersect(painter.clip_rect()));
+    readout_painter.line_segment(
         [
             Pos2::new(pos.x, pane_rect.top()),
             Pos2::new(pos.x, pane_rect.bottom()),
@@ -393,6 +410,10 @@ fn paint_lane_readout(
     );
     let local_x = pos.x - origin.x;
     for lane in &pane.lanes {
+        let (_, _, mid) = lane_rows(origin, lane);
+        if mid < pane_rect.top() || mid > pane_rect.bottom() {
+            continue;
+        }
         let Some(seg) = lane
             .segments
             .iter()
@@ -400,8 +421,7 @@ fn paint_lane_readout(
         else {
             continue;
         };
-        let (_, _, mid) = lane_rows(origin, lane);
-        let galley = painter.layout_no_wrap(
+        let galley = readout_painter.layout_no_wrap(
             seg.text.clone(),
             FontId::monospace(font_size),
             to_color32(level_color(seg.level, lane.color, layout)),
@@ -410,12 +430,12 @@ fn paint_lane_readout(
             Pos2::new(pos.x + 4.0, mid - galley.size().y * 0.5 - 1.0),
             galley.size() + Vec2::new(6.0, 2.0),
         );
-        painter.rect_filled(
+        readout_painter.rect_filled(
             box_rect,
             CornerRadius::same(2),
             to_color32(layout.palette.plot_bg),
         );
-        painter.galley(
+        readout_painter.galley(
             box_rect.min + Vec2::new(3.0, 1.0),
             galley,
             to_color32(layout.palette.text),

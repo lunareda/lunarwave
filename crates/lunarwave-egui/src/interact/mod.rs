@@ -213,7 +213,11 @@ pub fn process_waveform_interactions(
                     return;
                 }
                 ContextZone::LeftYAxis(pane_idx) => {
-                    if shift_held {
+                    let is_lanes = state
+                        .panes
+                        .get(pane_idx)
+                        .is_some_and(|p| matches!(p.mode, lunarwave::PaneMode::Lanes { .. }));
+                    if shift_held || is_lanes {
                         state.push_undo_snapshot();
                         if let Some(p) = state.panes.get_mut(pane_idx) {
                             p.y_range = None;

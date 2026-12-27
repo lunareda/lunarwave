@@ -74,3 +74,39 @@ fn lanes_an_xy_pane_and_live_rows_come_from_one_plot() -> Result<(), Box<dyn Err
     assert!(append_samples(&mut plot, &[vec![4.5, 0.0, 0.0, 0.0, 0.0]]).is_err());
     Ok(())
 }
+
+#[test]
+fn logic_lanes_honor_vertical_y_zoom() -> Result<(), Box<dyn Error>> {
+    let plot = plot();
+    let mut t1 = TraceSpec::real("v(q1)".to_owned());
+    t1.label = Some("tb_counter.dut.count".to_owned());
+    let mut t2 = TraceSpec::real("v(q0)".to_owned());
+    t2.label = Some("tb_counter.dut.rst_n".to_owned());
+    let mut pane = PaneSpec::new(vec![t1, t2]);
+    pane.mode = PaneMode::Lanes { radix: Radix::Hex };
+
+    let mut spec = PlotSpec::from_signals(&plot, &[], 900, 400)?;
+    spec.panes = vec![pane];
+    let base = build_plot_layout(&plot, &spec)?;
+    let base_h = base.panes[0].lanes[0].height;
+    assert!((base_h - 30.0).abs() < 0.01, "default lane height is 30px");
+
+    // Zooming in vertically (`y_range` narrower than default span) stretches lanes taller.
+    spec.panes[0].y_range = Some((0.0, 2.0));
+    let stretched = build_plot_layout(&plot, &spec)?;
+    assert!(
+        stretched.panes[0].lanes[0].height > base_h * 2.0,
+        "expected vertical zoom to stretch lane height (base={base_h}, stretched={})",
+        stretched.panes[0].lanes[0].height
+    );
+    let top_before = stretched.panes[0].lanes[0].top;
+
+    // Shifting `y_range` pans the lanes vertically.
+    spec.panes[0].y_range = Some((-0.5, 1.5));
+    let panned = build_plot_layout(&plot, &spec)?;
+    assert!(
+        panned.panes[0].lanes[0].top < top_before,
+        "expected vertical pan to shift lanes upward"
+    );
+    Ok(())
+}

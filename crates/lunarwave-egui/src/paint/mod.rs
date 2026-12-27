@@ -622,12 +622,17 @@ fn collect_hit_regions(
         // Logic lane label hit rects for drag-reordering
         let label_left = origin.x;
         for (lane_idx, lane) in pane.lanes.iter().enumerate() {
+            let top = (origin.y + lane.top).max(pane_rect.top());
+            let bottom = (origin.y + lane.top + lane.height).min(pane_rect.bottom());
+            if bottom <= top {
+                continue;
+            }
             let t_idx = map
                 .and_then(|m| m.trace_indices.get(lane_idx).copied())
                 .unwrap_or(lane_idx);
             let lr = Rect::from_min_max(
-                Pos2::new(label_left, origin.y + lane.top),
-                Pos2::new(pane_rect.left(), origin.y + lane.top + lane.height),
+                Pos2::new(label_left, top),
+                Pos2::new(pane_rect.left(), bottom),
             );
             regions.lane_labels.push((lr, ui_pane_idx, t_idx));
             regions.interactive_rects.push(lr);

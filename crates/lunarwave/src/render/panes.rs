@@ -44,6 +44,9 @@ fn level_color(level: LaneLevel, lane: PlotColor, layout: &PlotLayout) -> PlotCo
 pub(crate) fn write_svg_pane_extras(svg: &mut String, layout: &PlotLayout, pane: &LayoutPane) {
     let muted = layout.palette.text_muted.to_hex_rgb();
     for lane in &pane.lanes {
+        if lane.top + lane.height <= pane.rect.y || lane.top >= pane.rect.bottom() {
+            continue;
+        }
         let (high, low, mid) = lane_rows(lane);
         let _ = writeln!(
             svg,
@@ -195,6 +198,9 @@ pub(crate) fn render_png_pane_extras(pixmap: &mut Pixmap, layout: &PlotLayout, p
         ..Stroke::default()
     };
     for lane in &pane.lanes {
+        if lane.top + lane.height <= pane.rect.y || lane.top >= pane.rect.bottom() {
+            continue;
+        }
         let (high, low, mid) = lane_rows(lane);
         let char_w = crate::render::stroke_text::measure_text_width("n", 9.0);
         let (label, _) = elide_middle(&lane.label, max_chars(pane, char_w));
