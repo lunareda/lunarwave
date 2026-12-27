@@ -407,6 +407,13 @@ impl WaveformUiState {
         self.overlay_plot_indices
             .retain(|idx| compatible.contains(idx));
 
+        // What says most about the circuit can still be at rest in the first results.
+        if self.dataset_revision != Some(revision)
+            && !self.extras.live_seed.is_empty()
+            && self.extras.live_seed == self.panes
+        {
+            self.seed_default_traces(plot);
+        }
         if self.extras.live && self.dataset_revision.is_some() {
             // Results still arriving: keep the zoom, cursors and runs as they are.
             if self.panes.is_empty() || self.total_trace_count() == 0 {
@@ -452,6 +459,10 @@ impl WaveformUiState {
         }
         self.active_pane_idx = (!self.panes.is_empty()).then_some(0);
         self.seed_digital_lanes(plot);
+        self.extras.live_seed.clear();
+        if self.extras.live {
+            self.extras.live_seed.clone_from(&self.panes);
+        }
     }
 
     /// Position dual A/B cursors at 25% and 75% of `plot`'s X axis.
