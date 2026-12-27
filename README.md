@@ -79,8 +79,8 @@ Every crate in the table also compiles for the browser (`wasm32-unknown-unknown`
 
 ```toml
 [dependencies]
-lunarwave = { git = "https://github.com/lunareda/lunarwave", tag = "v0.6.0" }
-lunarwave-raw = { git = "https://github.com/lunareda/lunarwave", tag = "v0.6.0" }
+lunarwave = { git = "https://github.com/lunareda/lunarwave", tag = "v0.6.1" }
+lunarwave-raw = { git = "https://github.com/lunareda/lunarwave", tag = "v0.6.1" }
 ```
 
 The widget draws the plot and its controls; your app draws the panel around it. It passes in the dataset and a `PlotTheme`,

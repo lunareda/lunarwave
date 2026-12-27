@@ -208,3 +208,18 @@ fn cut_off_and_oversized_files_give_errors_not_crashes() -> TestResult {
     std::fs::remove_dir_all(dir)?;
     Ok(())
 }
+
+#[test]
+fn a_command_explains_itself_and_keeps_its_input() -> TestResult {
+    for command in ["render", "info"] {
+        let args = [command.to_owned(), "--help".to_owned()];
+        assert_eq!(parse(&args)?, Cli::Help);
+    }
+    // Without `-o` the picture is named after the input, which here is called like a picture.
+    let input = scratch("input")?.join("run.svg");
+    std::fs::copy(fixture("rc_tran_binary.raw"), &input)?;
+    let before = std::fs::read(&input)?;
+    assert!(render(&["render", &input.to_string_lossy()]).is_err());
+    assert_eq!(std::fs::read(&input)?, before);
+    Ok(())
+}
