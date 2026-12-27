@@ -45,7 +45,7 @@ fn format_plain_decimal(value: f64, unit: &str, sig_figs: usize) -> String {
     if abs < 1e-12 {
         return format!("0{unit}");
     }
-    let figs = sig_figs.clamp(1, 8);
+    let figs = sig_figs.clamp(1, 12);
     let decimals = if abs >= 100.0 {
         figs.saturating_sub(3)
     } else if abs >= 10.0 {
@@ -109,7 +109,7 @@ pub fn format_si(value: f64, unit: &str, sig_figs: usize) -> String {
         .unwrap_or((1e-15, "f"));
 
     let scaled = value / scale;
-    let figs = sig_figs.clamp(1, 8);
+    let figs = sig_figs.clamp(1, 12);
     let mag = scaled.abs();
     let decimals = if mag >= 100.0 {
         figs.saturating_sub(3)
@@ -185,6 +185,15 @@ pub fn compute_linear_ticks_with_step(
         return AxisTickSet::default();
     }
 
+    // As many figures as tell one tick from the next, which a narrow range far from zero needs.
+    let figs = {
+        let more = (lo.abs().max(hi.abs()) / step).log10().floor() + 2.0;
+        if more.is_finite() {
+            more.clamp(4.0, 12.0) as usize
+        } else {
+            4
+        }
+    };
     let start_idx = (lo / step).ceil() as i64;
     let end_idx = (hi / step).floor() as i64;
     let mut major = Vec::new();
@@ -196,7 +205,7 @@ pub fn compute_linear_ticks_with_step(
         }
         major.push(AxisTick {
             value: v,
-            label: format_si(v, unit, 4),
+            label: format_si(v, unit, figs),
         });
         idx = idx.saturating_add(1);
     }
@@ -205,7 +214,7 @@ pub fn compute_linear_ticks_with_step(
         let mid = 0.5 * (lo + hi);
         major.push(AxisTick {
             value: mid,
-            label: format_si(mid, unit, 4),
+            label: format_si(mid, unit, figs),
         });
     }
 

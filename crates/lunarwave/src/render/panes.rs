@@ -5,9 +5,14 @@ use std::fmt::Write as _;
 
 use tiny_skia::{Pixmap, Rect as SkiaRect, Stroke, StrokeDash};
 
-use crate::layout::{LaneLevel, LayoutLane, LayoutPane, PlotLayout};
+use crate::layout::{LaneLevel, LayoutLane, LayoutPane, PlotLayout, elide_middle};
 use crate::render::{draw_stroke_text, make_paint, stroke_line, xml_escape};
 use crate::spec::PlotColor;
+
+/// How much of a lane's name there is room for beside its pane.
+fn max_chars(pane: &LayoutPane, char_width: f32) -> usize {
+    ((pane.rect.x - 8.0) / char_width).floor().max(5.0) as usize
+}
 
 /// Where the high and low lines of a lane sit, and its middle.
 fn lane_rows(lane: &LayoutLane) -> (f32, f32, f32) {
@@ -45,7 +50,7 @@ pub(crate) fn write_svg_pane_extras(svg: &mut String, layout: &PlotLayout, pane:
             r#"  <text x="{:.2}" y="{:.2}" text-anchor="end" font-family="ui-monospace, monospace" font-size="10" fill="{muted}">{}</text>"#,
             pane.rect.x - 6.0,
             mid + 3.0,
-            xml_escape(&lane.label)
+            xml_escape(&elide_middle(&lane.label, max_chars(pane, 6.0)).0)
         );
         let mut previous: Option<f32> = None;
         for seg in &lane.segments {
@@ -191,10 +196,12 @@ pub(crate) fn render_png_pane_extras(pixmap: &mut Pixmap, layout: &PlotLayout, p
     };
     for lane in &pane.lanes {
         let (high, low, mid) = lane_rows(lane);
-        let label_w = crate::render::stroke_text::measure_text_width(&lane.label, 9.0);
+        let char_w = crate::render::stroke_text::measure_text_width("n", 9.0);
+        let (label, _) = elide_middle(&lane.label, max_chars(pane, char_w));
+        let label_w = crate::render::stroke_text::measure_text_width(&label, 9.0);
         draw_stroke_text(
             pixmap,
-            &lane.label,
+            &label,
             pane.rect.x - 6.0 - label_w,
             mid + 3.0,
             9.0,

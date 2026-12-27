@@ -12,8 +12,8 @@ use egui::{
 };
 use lunarwave::{
     LayoutPane, LayoutTick, LineStyle, MAX_PLOT_DIM, MIN_PLOT_DIM, PlotColor, PlotLayout,
-    PlotTheme, SignalData, WaveformDataset, build_layout_with_extra, format_si,
-    resolve_trace_signal, value_at_x,
+    PlotTheme, SignalData, ThemePalette, WaveformDataset, build_layout_with_extra, elide_middle,
+    format_si, resolve_trace_signal, value_at_x,
 };
 
 use crate::interact::drag::{process_extra_interactions, show_note_editor};
@@ -520,19 +520,28 @@ fn layout_legend(
     out
 }
 
-/// `label` shortened to `max_chars` by cutting out its middle, and the full label when it was
-/// shortened.
-fn elide_middle(label: &str, max_chars: usize) -> (String, Option<String>) {
-    let count = label.chars().count();
-    if count <= max_chars || max_chars < 5 {
-        return (label.to_owned(), None);
-    }
-    let keep = max_chars - 1;
-    let head = keep.div_ceil(2);
-    let tail = keep - head;
-    let start: String = label.chars().take(head).collect();
-    let end: String = label.chars().skip(count - tail).collect();
-    (format!("{start}…{end}"), Some(label.to_owned()))
+/// A full name under the shortened one that the pointer is on. `left` gives the left edge from
+/// the width.
+pub(crate) fn paint_tip(
+    painter: &Painter,
+    text: String,
+    font_size: f32,
+    pal: &ThemePalette,
+    left: impl Fn(f32) -> f32,
+    top: f32,
+) {
+    let font = FontId::monospace(font_size);
+    let tip = painter.layout_no_wrap(text, font, to_color32(pal.text));
+    let size = tip.size() + Vec2::new(6.0, 4.0);
+    let rect = Rect::from_min_size(Pos2::new(left(size.x), top), size);
+    painter.rect(
+        rect,
+        CornerRadius::same(3),
+        to_color32(pal.background),
+        Stroke::new(0.5_f32, to_color32(pal.border)),
+        StrokeKind::Inside,
+    );
+    painter.galley(rect.min + Vec2::new(3.0, 2.0), tip, to_color32(pal.text));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -610,7 +619,7 @@ fn collect_hit_regions(
         }
 
         // Logic lane label hit rects for drag-reordering
-        let label_left = (pane_rect.left() - 72.0).max(origin.x);
+        let label_left = origin.x;
         for (lane_idx, lane) in pane.lanes.iter().enumerate() {
             let t_idx = map
                 .and_then(|m| m.trace_indices.get(lane_idx).copied())
@@ -951,27 +960,13 @@ fn paint_layout_into_egui(
                 }
                 // The whole name of a shortened chip while the pointer is on it.
                 if hovered && let Some(full) = full {
-                    let tip = painter.layout_no_wrap(
+                    paint_tip(
+                        painter,
                         full,
-                        FontId::monospace(plot_axis_sz),
-                        to_color32(pal.text),
-                    );
-                    let x = (chip.right() - tip.size().x - 6.0).max(pane_rect.left() + 2.0);
-                    let tip_rect = Rect::from_min_size(
-                        Pos2::new(x, chip.bottom() + 2.0),
-                        tip.size() + Vec2::new(6.0, 4.0),
-                    );
-                    painter.rect(
-                        tip_rect,
-                        CornerRadius::same(3),
-                        to_color32(pal.background),
-                        Stroke::new(0.5_f32, to_color32(pal.border)),
-                        StrokeKind::Inside,
-                    );
-                    painter.galley(
-                        tip_rect.min + Vec2::new(3.0, 2.0),
-                        tip,
-                        to_color32(pal.text),
+                        plot_axis_sz,
+                        &pal,
+                        |w| (chip.right() - w).max(pane_rect.left() + 2.0),
+                        chip.bottom() + 2.0,
                     );
                 }
             }

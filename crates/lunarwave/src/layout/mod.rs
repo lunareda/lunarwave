@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Renderer-agnostic waveform plot layout and min-max pixel-column decimation.
 
+pub(crate) mod labels;
 pub(crate) mod notes;
 pub(crate) mod panes;
 mod project;
@@ -9,6 +10,8 @@ use std::collections::BTreeMap;
 
 use crate::WaveformError;
 use crate::expr::resolve_trace_signal;
+pub use crate::layout::labels::elide_middle;
+use crate::layout::labels::{room_for_names, room_for_ticks};
 pub use crate::layout::notes::LayoutNote;
 use crate::layout::notes::layout_notes;
 pub use crate::layout::panes::{
@@ -168,6 +171,22 @@ fn build_layout_inner<'a>(
     primary_plot_index: usize,
     spec: &PlotSpec,
 ) -> Result<PlotLayout, WaveformError> {
+    let room = room_for_names(spec);
+    let layout = build_layout_with_room(&get_plot, primary_plot_index, spec, room)?;
+    let needed = room_for_ticks(&layout);
+    if layout.labels_inside || needed <= room {
+        return Ok(layout);
+    }
+    build_layout_with_room(&get_plot, primary_plot_index, spec, needed)
+}
+
+/// The layout with `label_room` left of its panes.
+fn build_layout_with_room<'a>(
+    get_plot: &impl Fn(usize) -> Option<&'a Plot>,
+    primary_plot_index: usize,
+    spec: &PlotSpec,
+    label_room: f32,
+) -> Result<PlotLayout, WaveformError> {
     if spec.width < MIN_PLOT_DIM
         || spec.height < MIN_PLOT_DIM
         || spec.width > MAX_PLOT_DIM
@@ -258,7 +277,7 @@ fn build_layout_inner<'a>(
         (2.0_f32, 2.0_f32, 42.0_f32, 2.0_f32)
     } else {
         (
-            74.0_f32,
+            label_room,
             if has_right_axis { 68.0_f32 } else { 24.0_f32 },
             40.0_f32,
             36.0_f32,

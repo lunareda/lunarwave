@@ -31,6 +31,11 @@ fn linear_and_log10_ticks_stay_bounded_and_within_range() {
     assert_eq!(lin_set.major.len(), 3);
     assert_eq!(lin_set.minor.len(), 8);
 
+    // A narrow range far from zero: every tick has a label of its own.
+    let narrow = compute_linear_ticks(1.797_81, 1.797_89, 6, "V");
+    let labels: std::collections::BTreeSet<_> = narrow.iter().map(|t| &t.label).collect();
+    assert!(narrow.len() > 3 && labels.len() == narrow.len());
+
     let log = compute_log10_ticks(1.0, 1e6, "Hz");
     assert_eq!(log.len(), 7);
     assert_eq!(log[0].label, "1Hz");

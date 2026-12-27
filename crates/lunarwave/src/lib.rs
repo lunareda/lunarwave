@@ -52,6 +52,7 @@ pub use layout::{
     LaneLevel, LayoutCursor, LayoutLane, LayoutLaneSegment, LayoutNote, LayoutOwnX, LayoutPane,
     LayoutPolyline, LayoutRightAxis, LayoutTick, LayoutYCursor, PlotLayout,
     build_layout_with_extra, build_multi_plot_layout, build_plot_layout, clean_plot_title,
+    elide_middle,
 };
 pub use model::digital::{DigitalChange, DigitalTrace, LogicWord, Radix, format_word};
 pub use model::live::append_samples;
