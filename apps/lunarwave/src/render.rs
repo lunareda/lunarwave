@@ -196,6 +196,12 @@ pub fn run_render(req: &RenderRequest) -> Result<PathBuf, String> {
         .unwrap_or_else(|| req.input.with_extension("svg"));
     let kind = ExportKind::from_path(&output)
         .ok_or_else(|| format!("{} should end in .svg, .png or .csv", output.display()))?;
+    if output == req.input {
+        return Err(format!(
+            "{} is the input; name another file with -o",
+            output.display()
+        ));
+    }
     let dataset = open_dataset(&req.input, None).map_err(|e| e.to_string())?;
     let wf = view_for(&dataset, req)?;
     let bytes = export_view(&dataset, &wf, kind, req.theme.plot_theme(), req.size)?;

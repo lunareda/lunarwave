@@ -1,5 +1,9 @@
 # LunarWave status
 
+## After 0.6.1 (2026-12-27): every command and option of the program tested
+25 scripted runs on Linux on the fixtures. `render --help` and `info --help` show the help, a mistyped command is an error
+(it opened a window), and `render` refuses to write over its input. *Not checked:* macOS, Windows.
+
 ## 0.6.1 (2026-12-27): axis labels, lane names and readouts, found while running the LunarSchem examples
 - Ticks on a narrow range far from zero have as many decimals as tell them apart (`1.79785V`, `1.79786V`).
   The values under the pointer, at the cursors and in the statistics get the figures their range needs, too

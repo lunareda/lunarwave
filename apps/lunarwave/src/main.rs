@@ -47,7 +47,14 @@ fn main() -> ExitCode {
             }
             Err(e) => fail(&e),
         },
-        Cli::Open(files) => run_window(files),
+        // A mistyped command would otherwise open a window.
+        Cli::Open(files) => match files.iter().find(|file| !file.exists()) {
+            Some(name) => fail(&format!(
+                "`{}` is no file and no command; see lunarwave --help",
+                name.display()
+            )),
+            None => run_window(files),
+        },
     }
 }
 

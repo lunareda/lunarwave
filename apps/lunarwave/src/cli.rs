@@ -47,11 +47,13 @@ pub fn parse(args: &[String]) -> Result<Cli, String> {
     let Some(first) = args.first() else {
         return Ok(Cli::Open(Vec::new()));
     };
+    let rest = args.get(1..).unwrap_or_default();
     match first.as_str() {
+        "render" | "info" if rest.iter().any(|a| a == "-h" || a == "--help") => Ok(Cli::Help),
         "-h" | "--help" | "help" => Ok(Cli::Help),
         "-V" | "--version" | "version" => Ok(Cli::Version),
-        "render" => parse_render(args.get(1..).unwrap_or_default()).map(Cli::Render),
-        "info" => match args.get(1..).unwrap_or_default() {
+        "render" => parse_render(rest).map(Cli::Render),
+        "info" => match rest {
             [file] => Ok(Cli::Info(PathBuf::from(file))),
             _ => Err("`info` takes one file.".to_owned()),
         },
