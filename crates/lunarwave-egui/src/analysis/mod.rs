@@ -304,7 +304,7 @@ impl WaveformAnalysis {
                     .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &y| {
                         (lo.min(y), hi.max(y))
                     });
-                (lo.is_finite() && hi.is_finite()).then(|| (lo + hi) / 2.0)
+                (lo.is_finite() && hi.is_finite()).then_some((lo + hi) / 2.0)
             })
         };
         let snapped = match self.snap {

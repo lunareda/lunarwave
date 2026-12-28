@@ -34,8 +34,8 @@ jobs:
 
       - name: Install Rust
         run: |
-          rustup toolchain install stable --profile minimal -c clippy,rustfmt -t wasm32-unknown-unknown
-          rustup default stable
+          # The version in rust-toolchain.toml.
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal -c clippy,rustfmt -t wasm32-unknown-unknown
 
       - uses: actions/cache@v4
         with:
