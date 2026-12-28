@@ -90,7 +90,7 @@ the colours for text and borders (`WaveChrome`), a `ControlSink` that records wh
 ## Contributing
 
 Bug reports and fixes are welcome. [`AGENTS.md`](AGENTS.md) holds the rules of the code, for people and agents alike. Every
-change passes these checks, which GitHub runs again on every push:
+change passes these checks, which GitHub runs again on every pull request into `main`:
 
 ```sh
 cargo fmt --all --check

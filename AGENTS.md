@@ -94,4 +94,4 @@ next to the code (`#[cfg(test)] mod tests;`), never inline in the source file.
 `reference/` and `memory_bank/` are gitignored and never committed.
 
 ## Checks before every commit
-`cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo xtask layers && cargo xtask ui-components && cargo xtask headers && cargo xtask brand-check`, and the browser build in `README.md`. GitHub runs all of them on every push.
+`cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && cargo xtask layers && cargo xtask ui-components && cargo xtask headers && cargo xtask brand-check`, and the browser build in `README.md`. GitHub runs all of them on every pull request into `main`, and on `main` after each merge.
