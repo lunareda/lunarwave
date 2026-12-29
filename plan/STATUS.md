@@ -1,5 +1,19 @@
 # LunarWave status
 
+## After 0.6.3 (2026-12-29): X-Y panes in use, and dashed lines
+- Zoom (wheel, pinch, box, `+`/`-`) and pan (drag, sideways scroll, `[`/`]`) in an X-Y pane act on the pane's own horizontal
+  axis (`PaneSpec::own_x_range`). They changed the hidden time range, which took parts of the curve away. Fit, undo and a
+  double click on the axis work on it, too. The time range is still set by the time panes, the overview strip and the X axis
+  dialog.
+- The pointer in an X-Y pane reads the curve next to it: both values and the time (`LayoutPane::nearest_on_curve`). It was
+  read as a time before, which gave no values or wrong ones. A cursor set there takes the time of the curve. Cursor lines and
+  notes are not drawn over X-Y panes any more, where their place on the time axis means nothing.
+- An X-Y pane draws every corner on show; it drew only the active one.
+- A dashed line longer than 60,000 points is drawn solid. Drawing each dash of a thousand pulses took 85 ms a frame, now 2 ms.
+- *Checked:* workspace tests, clippy, `xtask` checks; 924 random X-Y zooms down to a billionth of the curve, within 0.5 pixels
+  of the exact curve; plots that are not zoomed give the same SVG as before; LunarSchem's 614 interface tests; on screen in
+  its desktop app on macOS. *Not checked:* Linux, Windows, a browser, a phone. LunarSchem needs a new tag.
+
 ## After 0.6.3 (2026-12-29): zoomed plots
 - A line reaches both sides of a zoomed view. Samples outside the view were dropped before the line was drawn, so it ended at
   the last sample inside, and a view between two samples was empty (`samples_in_view` in `layout/project.rs`).

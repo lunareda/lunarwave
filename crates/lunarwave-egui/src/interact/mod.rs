@@ -8,7 +8,7 @@ pub mod keys;
 pub mod trace_drag;
 
 use egui::{CursorIcon, Key, PointerButton, Pos2, Rect, Vec2};
-use lunarwave::{Plot, PlotLayout, PlotRect, ScaleMode};
+use lunarwave::{LayoutPane, Plot, PlotLayout, PlotRect, ScaleMode};
 
 use crate::analysis::ActiveCursor;
 use crate::interact::keys::{place_note, snap_cursor};
@@ -66,6 +66,92 @@ pub fn domain_x_at_screen(screen_x: f32, origin_x: f32, layout: &PlotLayout) -> 
             let x = 10_f64.powf(lmin + u * (lmax - lmin));
             x.is_finite().then_some(x)
         }
+    }
+}
+
+/// The X-Y pane whose own horizontal axis is at `pos`: over the pane or over the labels under it.
+pub fn xy_pane_at(pos: Pos2, origin: Pos2, layout: &PlotLayout) -> Option<usize> {
+    let local = pos - origin.to_vec2();
+    let idx = layout.panes.iter().rposition(|p| local.y >= p.rect.y)?;
+    let pane = layout.panes.get(idx)?;
+    (pane.own_x.is_some() && local.x >= pane.rect.x && local.x <= pane.rect.right()).then_some(idx)
+}
+
+/// How far the pointer may be from an X-Y curve to read it.
+pub(crate) const CURVE_REACH: f32 = 30.0;
+
+/// The place on the shared X axis under `pos`. In an X-Y pane that is where the curve next to the
+/// pointer is at that time, and nothing away from every curve.
+pub fn shared_x_at(pos: Pos2, origin: Pos2, layout: &PlotLayout) -> Option<f64> {
+    let Some(idx) = xy_pane_at(pos, origin, layout) else {
+        return domain_x_at_screen(pos.x, origin.x, layout);
+    };
+    let local = pos - origin.to_vec2();
+    let hit = layout
+        .panes
+        .get(idx)?
+        .nearest_on_curve(local.x, local.y, CURVE_REACH)?;
+    Some(hit.point.x)
+}
+
+/// The value along an X-Y pane's own axis at `screen_x`.
+pub(crate) fn own_x_at_screen(screen_x: f32, origin_x: f32, pane: &LayoutPane) -> Option<f64> {
+    let own = pane.own_x.as_ref()?;
+    if pane.rect.w <= 1.0 || !screen_x.is_finite() {
+        return None;
+    }
+    let u = f64::from((screen_x - origin_x - pane.rect.x) / pane.rect.w).clamp(0.0, 1.0);
+    Some(own.min + u * (own.max - own.min))
+}
+
+/// Show `lo` to `hi` of the own axis of X-Y pane `lp_idx`, unless that is too narrow to tell apart.
+fn set_own_x_range(
+    state: &mut WaveformUiState,
+    mappings: &[PaneMapping],
+    lp_idx: usize,
+    lo: f64,
+    hi: f64,
+) {
+    let narrowest = lo.abs().max(hi.abs()) * 1e-12;
+    if let Some(range) = clamp_axis_range(lo, hi, ScaleMode::Linear)
+        && hi - lo > narrowest.max(1e-18)
+        && let Some(pane) = mappings
+            .get(lp_idx)
+            .and_then(|m| state.panes.get_mut(m.ui_pane_idx))
+    {
+        pane.own_x_range = Some(range);
+    }
+}
+
+/// Zoom the own axis of X-Y pane `lp_idx` around `u`, a share of its width.
+pub(crate) fn zoom_own_x(
+    state: &mut WaveformUiState,
+    layout: &PlotLayout,
+    mappings: &[PaneMapping],
+    lp_idx: usize,
+    u: f64,
+    factor: f64,
+) {
+    if let Some(own) = layout.panes.get(lp_idx).and_then(|p| p.own_x.as_ref()) {
+        let span = own.max - own.min;
+        let anchor = own.min + u.clamp(0.0, 1.0) * span;
+        let lo = anchor - (anchor - own.min) * factor;
+        let hi = anchor + (own.max - anchor) * factor;
+        set_own_x_range(state, mappings, lp_idx, lo, hi);
+    }
+}
+
+/// Move the view of the own axis of X-Y pane `lp_idx` by `share` of its width.
+pub(crate) fn pan_own_x(
+    state: &mut WaveformUiState,
+    layout: &PlotLayout,
+    mappings: &[PaneMapping],
+    lp_idx: usize,
+    share: f64,
+) {
+    if let Some(own) = layout.panes.get(lp_idx).and_then(|p| p.own_x.as_ref()) {
+        let shift = (own.max - own.min) * share;
+        set_own_x_range(state, mappings, lp_idx, own.min + shift, own.max + shift);
     }
 }
 
@@ -188,6 +274,20 @@ pub fn process_waveform_interactions(
 
     if response.double_clicked() {
         if let Some(pos) = pointer_pos {
+            // On the labels of an X-Y pane's own axis: show all of that axis.
+            if let Some(idx) = xy_pane_at(pos, origin, layout)
+                && let Some(pane) = layout.panes.get(idx)
+                && pos.y > origin.y + pane.rect.bottom()
+            {
+                state.push_undo_snapshot();
+                if let Some(p) = mappings
+                    .get(idx)
+                    .and_then(|m| state.panes.get_mut(m.ui_pane_idx))
+                {
+                    p.own_x_range = None;
+                }
+                return;
+            }
             match detect_context_zone(pos, origin, layout, mappings, regions) {
                 ContextZone::TraceChip {
                     pane_idx,
@@ -281,6 +381,12 @@ pub fn process_waveform_interactions(
         {
             let ui_pane_idx = mappings.get(lp_idx).map_or(lp_idx, |m| m.ui_pane_idx);
             state.select_pane(ui_pane_idx);
+            // Notes sit at a place on the shared X axis, which an X-Y pane does not show.
+            if state.analysis.placing_note
+                && layout.panes.get(lp_idx).is_some_and(|p| p.own_x.is_some())
+            {
+                return;
+            }
             if state.analysis.placing_note
                 && let Some(pane) = layout.panes.get(lp_idx)
                 && let Some(x_val) = domain_x_at_screen(pos.x, origin.x, layout)
@@ -327,7 +433,7 @@ pub fn process_waveform_interactions(
 
         if state.cursors_enabled
             && !regions.interactive_rects.iter().any(|r| r.contains(pos))
-            && let Some(x_val) = domain_x_at_screen(pos.x, origin.x, layout)
+            && let Some(x_val) = shared_x_at(pos, origin, layout)
         {
             state.push_undo_snapshot();
             let label = if shift_held {
@@ -360,6 +466,7 @@ pub fn process_waveform_interactions(
     {
         if !pan_mod_held
             && state.cursors_enabled
+            && xy_pane_at(pos, origin, layout).is_none()
             && let Some(hit_cursor) = layout.cursors.iter().find_map(|c| {
                 let cx = origin.x + c.x_px;
                 ((pos.x - cx).abs() <= cursor_grab_px).then_some(c.label)
@@ -419,7 +526,16 @@ pub fn process_waveform_interactions(
                     let dy = (end.y - start.y).abs();
                     if dx >= 6.0 || dy >= 6.0 {
                         state.push_zoom_snapshot();
-                        if dx >= 6.0
+                        if pane.own_x.is_some() {
+                            if dx >= 6.0
+                                && let (Some(x0), Some(x1)) = (
+                                    own_x_at_screen(start.x, origin.x, pane),
+                                    own_x_at_screen(end.x, origin.x, pane),
+                                )
+                            {
+                                set_own_x_range(state, mappings, lp_idx, x0.min(x1), x0.max(x1));
+                            }
+                        } else if dx >= 6.0
                             && let (Some(x0), Some(x1)) = (
                                 domain_x_at_screen(start.x, origin.x, layout),
                                 domain_x_at_screen(end.x, origin.x, layout),
@@ -499,7 +615,11 @@ pub fn process_waveform_interactions(
         }
         state.begin_drag_undo();
         let delta = response.drag_delta();
-        pan_x_by_pixels(delta.x, plot, state, layout);
+        let xy = state
+            .extras
+            .pan_pane
+            .filter(|&idx| layout.panes.get(idx).is_some_and(|p| p.own_x.is_some()));
+        pan_x_by_pixels(delta.x, xy, state, layout, mappings);
         if delta.y.abs() > 0.0
             && let Some(lp_idx) = state.extras.pan_pane
         {
@@ -519,9 +639,7 @@ pub fn process_waveform_interactions(
     }
 
     // 5. Scroll / Pinch = X-zoom (Shift+Scroll = Y-zoom, horizontal trackpad scroll = X-pan).
-    scroll_zoom(
-        ui, response, origin, plot, state, layout, mappings, shift_held,
-    );
+    scroll_zoom(ui, response, origin, state, layout, mappings, shift_held);
 }
 
 /// Wheel and trackpad zoom and pan: X zoom at the pointer (Shift for Y), sideways scroll pans X.
@@ -530,7 +648,6 @@ fn scroll_zoom(
     ui: &egui::Ui,
     response: &egui::Response,
     origin: Pos2,
-    plot: &Plot,
     state: &mut WaveformUiState,
     layout: &PlotLayout,
     mappings: &[PaneMapping],
@@ -551,7 +668,8 @@ fn scroll_zoom(
             && scroll_delta.x.abs() >= scroll_delta.y.abs()
         {
             state.push_gesture_snapshot(now_secs);
-            pan_x_by_pixels(scroll_delta.x, plot, state, layout);
+            let xy = xy_pane_at(hover, origin, layout);
+            pan_x_by_pixels(scroll_delta.x, xy, state, layout, mappings);
             return;
         }
 
@@ -592,7 +710,15 @@ fn scroll_zoom(
                 }
             } else if first_pane.rect.w > 1.0 {
                 state.push_gesture_snapshot(now_secs);
-                zoom_x_at_cursor(hover.x, factor, origin.x, first_pane.rect, state, layout);
+                zoom_x_at_cursor(
+                    hover,
+                    factor,
+                    origin,
+                    first_pane.rect,
+                    state,
+                    layout,
+                    mappings,
+                );
             }
         }
     }
@@ -628,7 +754,8 @@ fn process_phone_touch(
         }
         state.push_gesture_snapshot(ui.input(|i| i.time));
         if multi.translation_delta.x.abs() > 0.0 {
-            pan_x_by_pixels(multi.translation_delta.x, plot, state, layout);
+            let xy = xy_pane_at(multi.center_pos, origin, layout);
+            pan_x_by_pixels(multi.translation_delta.x, xy, state, layout, mappings);
         }
         if (multi.zoom_delta - 1.0).abs() > 0.0001
             && let Some(first) = layout.panes.first()
@@ -636,12 +763,13 @@ fn process_phone_touch(
         {
             let factor = (1.0 / f64::from(multi.zoom_delta)).clamp(0.4, 2.5);
             zoom_x_at_cursor(
-                multi.center_pos.x,
+                multi.center_pos,
                 factor,
-                origin.x,
+                origin,
                 first.rect,
                 state,
                 layout,
+                mappings,
             );
         }
         return;
@@ -666,8 +794,7 @@ fn process_phone_touch(
         && let Some(pos) = press_origin
         && !regions.interactive_rects.iter().any(|r| r.contains(pos))
     {
-        let grabbed = state
-            .cursors_enabled
+        let grabbed = (state.cursors_enabled && xy_pane_at(pos, origin, layout).is_none())
             .then(|| {
                 layout
                     .cursors
@@ -708,7 +835,8 @@ fn process_phone_touch(
 
     if state.phone.panning {
         if response.dragged_by(PointerButton::Primary) {
-            pan_x_by_pixels(response.drag_delta().x, plot, state, layout);
+            let xy = press_origin.and_then(|pos| xy_pane_at(pos, origin, layout));
+            pan_x_by_pixels(response.drag_delta().x, xy, state, layout, mappings);
         }
         if response.drag_stopped() || !response.dragged() {
             state.phone.panning = false;
@@ -718,9 +846,7 @@ fn process_phone_touch(
     }
 
     let shift_held = ui.input(|i| i.modifiers.shift);
-    scroll_zoom(
-        ui, response, origin, plot, state, layout, mappings, shift_held,
-    );
+    scroll_zoom(ui, response, origin, state, layout, mappings, shift_held);
 }
 
 /// A tap on a phone's plot: a note being placed, a trace's legend chip, or the next cursor.
@@ -740,6 +866,11 @@ fn phone_tap(
     {
         let ui_pane_idx = mappings.get(lp_idx).map_or(lp_idx, |m| m.ui_pane_idx);
         state.select_pane(ui_pane_idx);
+        if state.analysis.placing_note
+            && layout.panes.get(lp_idx).is_some_and(|p| p.own_x.is_some())
+        {
+            return;
+        }
         if state.analysis.placing_note
             && let Some(pane) = layout.panes.get(lp_idx)
             && let Some(x_val) = domain_x_at_screen(pos.x, origin.x, layout)
@@ -771,7 +902,7 @@ fn phone_tap(
     if regions.interactive_rects.iter().any(|r| r.contains(pos)) {
         return;
     }
-    let Some(x_val) = domain_x_at_screen(pos.x, origin.x, layout) else {
+    let Some(x_val) = shared_x_at(pos, origin, layout) else {
         return;
     };
     state.push_undo_snapshot();
@@ -793,7 +924,14 @@ fn phone_tap(
     snap_cursor(state, plot, label);
 }
 
-fn pan_x_by_pixels(dx_px: f32, _plot: &Plot, state: &mut WaveformUiState, layout: &PlotLayout) {
+/// Pan the X axis: the own axis of X-Y pane `xy`, otherwise the shared one.
+fn pan_x_by_pixels(
+    dx_px: f32,
+    xy: Option<usize>,
+    state: &mut WaveformUiState,
+    layout: &PlotLayout,
+    mappings: &[PaneMapping],
+) {
     let Some(first_pane) = layout.panes.first() else {
         return;
     };
@@ -802,6 +940,10 @@ fn pan_x_by_pixels(dx_px: f32, _plot: &Plot, state: &mut WaveformUiState, layout
         return;
     }
     let frac = f64::from(-dx_px / w);
+    if let Some(lp_idx) = xy {
+        pan_own_x(state, layout, mappings, lp_idx, frac);
+        return;
+    }
     match layout.x_scale {
         ScaleMode::Linear => {
             let span = layout.x_max - layout.x_min;
@@ -879,15 +1021,21 @@ fn pan_axis_range(y_min: f64, y_max: f64, scale: ScaleMode, frac: f64) -> Option
     }
 }
 
+/// Zoom the X axis under the pointer: an X-Y pane's own axis, otherwise the shared one.
 fn zoom_x_at_cursor(
-    hover_x: f32,
+    hover: Pos2,
     factor: f64,
-    origin_x: f32,
+    origin: Pos2,
     pane_rect: PlotRect,
     state: &mut WaveformUiState,
     layout: &PlotLayout,
+    mappings: &[PaneMapping],
 ) {
-    let u = f64::from((hover_x - (origin_x + pane_rect.x)) / pane_rect.w).clamp(0.0, 1.0);
+    let u = f64::from((hover.x - (origin.x + pane_rect.x)) / pane_rect.w).clamp(0.0, 1.0);
+    if let Some(lp_idx) = xy_pane_at(hover, origin, layout) {
+        zoom_own_x(state, layout, mappings, lp_idx, u, factor);
+        return;
+    }
     match layout.x_scale {
         ScaleMode::Linear => {
             let anchor = layout.x_min + u * (layout.x_max - layout.x_min);

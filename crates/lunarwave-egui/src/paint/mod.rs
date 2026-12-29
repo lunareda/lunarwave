@@ -13,7 +13,7 @@ use egui::{
 use lunarwave::{
     LayoutPane, LayoutTick, LineStyle, MAX_PLOT_DIM, MIN_PLOT_DIM, PlotColor, PlotLayout,
     PlotTheme, SignalData, ThemePalette, WaveformDataset, build_layout_with_extra, elide_middle,
-    figures_between, format_si, resolve_trace_signal, value_at_x,
+    figures_between, format_si, pane_value_at, resolve_trace_signal, value_at_x,
 };
 
 use crate::interact::drag::{process_extra_interactions, show_note_editor};
@@ -22,8 +22,8 @@ use crate::interact::trace_drag::{
     TraceDropVisual, process_pane_resize_and_reorder, process_trace_drag,
 };
 use crate::interact::{
-    PaintHitRegions, PaneMapping, detect_context_zone, domain_x_at_screen,
-    process_waveform_interactions, to_egui_rect,
+    CURVE_REACH, PaintHitRegions, PaneMapping, detect_context_zone, own_x_at_screen,
+    process_waveform_interactions, shared_x_at, to_egui_rect, xy_pane_at,
 };
 use crate::menus::chrome::WaveChrome;
 use crate::menus::controls::mark_menu_open;
@@ -216,9 +216,7 @@ pub fn paint_waveform_canvas(
             .panes
             .iter()
             .any(|p| to_egui_rect(origin, p.rect).contains(pos));
-        in_any
-            .then(|| domain_x_at_screen(pos.x, origin.x, &layout))
-            .flatten()
+        in_any.then(|| shared_x_at(pos, origin, &layout)).flatten()
     });
 
     let painter = ui.painter_at(rect);
@@ -1102,9 +1100,9 @@ fn paint_layout_into_egui(
         }
     }
 
-    if let (Some(first), Some(last)) = (layout.panes.first(), layout.panes.last()) {
+    let spans = layout.shared_x_spans();
+    if let Some(first) = layout.panes.iter().find(|p| p.own_x.is_none()) {
         let top_y = origin.y + first.rect.y;
-        let bot_y = origin.y + last.rect.bottom();
         let first_left = origin.x + first.rect.x;
         let first_right = first_left + first.rect.w;
         let first_bot = origin.y + first.rect.bottom();
@@ -1131,10 +1129,15 @@ fn paint_layout_into_egui(
         for cursor in &layout.cursors {
             let cx = origin.x + cursor.x_px;
             let col = to_color32(cursor.color);
-            painter.line_segment(
-                [Pos2::new(cx, top_y), Pos2::new(cx, bot_y)],
-                Stroke::new(1.5_f32, col),
-            );
+            for &(top, bottom) in &spans {
+                painter.line_segment(
+                    [
+                        Pos2::new(cx, origin.y + top),
+                        Pos2::new(cx, origin.y + bottom),
+                    ],
+                    Stroke::new(1.5_f32, col),
+                );
+            }
             let px = cx.clamp(
                 first_left + pill_w * 0.5 + 1.0,
                 first_right - pill_w * 0.5 - 1.0,
@@ -1255,18 +1258,27 @@ fn paint_layout_into_egui(
     // Hover crosshair + interpolated value readout
     let over_interactive =
         hovered_pos.is_some_and(|pos| regions.interactive_rects.iter().any(|r| r.contains(pos)));
-    if !over_interactive
-        && drop_visual.is_none()
-        && state.box_zoom_start.is_none()
-        && let (Some(hx), Some(pos)) = (hovered_x, hovered_pos)
-        && let (Some(first), Some(last)) = (layout.panes.first(), layout.panes.last())
-    {
-        let top_y = origin.y + first.rect.y;
-        let bot_y = origin.y + last.rect.bottom();
-        painter.line_segment(
-            [Pos2::new(pos.x, top_y), Pos2::new(pos.x, bot_y)],
-            Stroke::new(1.0_f32, to_color32(pal.text_muted).linear_multiply(0.6)),
-        );
+    let reading = !over_interactive && drop_visual.is_none() && state.box_zoom_start.is_none();
+    let xy_hovered = hovered_pos.and_then(|pos| {
+        let pane = layout.panes.get(xy_pane_at(pos, origin, layout)?)?;
+        to_egui_rect(origin, pane.rect)
+            .contains(pos)
+            .then_some((pos, pane))
+    });
+    if let Some((pos, pane)) = xy_hovered {
+        if reading {
+            paint_xy_reading(painter, origin, layout, pane, pos, outer, plot_axis_sz);
+        }
+    } else if reading && let (Some(hx), Some(pos)) = (hovered_x, hovered_pos) {
+        for &(top, bottom) in &spans {
+            painter.line_segment(
+                [
+                    Pos2::new(pos.x, origin.y + top),
+                    Pos2::new(pos.x, origin.y + bottom),
+                ],
+                Stroke::new(1.0_f32, to_color32(pal.text_muted).linear_multiply(0.6)),
+            );
+        }
         let overlay_plots = state.effective_overlay_plots(dataset);
         let multi_corner = overlay_plots.len() > 1;
         let figs = figures_between(layout.x_min, layout.x_max, 3);
@@ -1317,31 +1329,110 @@ fn paint_layout_into_egui(
             }
         }
         if lines.len() > 1 {
-            let tip_text = lines.join("\n");
-            let galley = painter.layout(
-                tip_text,
-                FontId::monospace(plot_axis_sz),
-                to_color32(pal.text),
-                280.0,
-            );
-            let pad = Vec2::new(8.0, 6.0);
-            let mut tip_min = Pos2::new(pos.x + 12.0, pos.y - galley.size().y - 12.0);
-            if tip_min.x + galley.size().x + pad.x * 2.0 > outer.right() {
-                tip_min.x = (pos.x - galley.size().x - pad.x * 2.0 - 12.0).max(outer.left() + 4.0);
-            }
-            if tip_min.y < outer.top() {
-                tip_min.y = pos.y + 12.0;
-            }
-            let tip_rect = Rect::from_min_size(tip_min, galley.size() + pad * 2.0);
-            painter.rect(
-                tip_rect,
-                CornerRadius::same(4),
-                to_color32(pal.background).linear_multiply(0.94),
-                Stroke::new(1.0_f32, to_color32(pal.border)),
-                StrokeKind::Inside,
-            );
-            painter.galley(tip_min + pad, galley, to_color32(pal.text));
+            paint_reading(painter, layout, &lines, pos, outer, plot_axis_sz);
         }
+    }
+}
+
+/// The values under the pointer in a box beside it.
+fn paint_reading(
+    painter: &Painter,
+    layout: &PlotLayout,
+    lines: &[String],
+    pos: Pos2,
+    outer: Rect,
+    font_size: f32,
+) {
+    let pal = layout.palette;
+    let galley = painter.layout(
+        lines.join("\n"),
+        FontId::monospace(font_size),
+        to_color32(pal.text),
+        280.0,
+    );
+    let pad = Vec2::new(8.0, 6.0);
+    let mut tip_min = Pos2::new(pos.x + 12.0, pos.y - galley.size().y - 12.0);
+    if tip_min.x + galley.size().x + pad.x * 2.0 > outer.right() {
+        tip_min.x = (pos.x - galley.size().x - pad.x * 2.0 - 12.0).max(outer.left() + 4.0);
+    }
+    if tip_min.y < outer.top() {
+        tip_min.y = pos.y + 12.0;
+    }
+    let tip_rect = Rect::from_min_size(tip_min, galley.size() + pad * 2.0);
+    painter.rect(
+        tip_rect,
+        CornerRadius::same(4),
+        to_color32(pal.background).linear_multiply(0.94),
+        Stroke::new(1.0_f32, to_color32(pal.border)),
+        StrokeKind::Inside,
+    );
+    painter.galley(tip_min + pad, galley, to_color32(pal.text));
+}
+
+/// Crosshair and values in an X-Y pane: of the curve next to the pointer with a dot on it, or of the
+/// pointer itself away from every curve.
+fn paint_xy_reading(
+    painter: &Painter,
+    origin: Pos2,
+    layout: &PlotLayout,
+    pane: &LayoutPane,
+    pos: Pos2,
+    outer: Rect,
+    font_size: f32,
+) {
+    let Some(own) = &pane.own_x else {
+        return;
+    };
+    let pal = layout.palette;
+    let rect = to_egui_rect(origin, pane.rect);
+    let local = pos - origin.to_vec2();
+    let hit = pane.nearest_on_curve(local.x, local.y, CURVE_REACH);
+    let at = hit.map_or(pos, |h| origin + Vec2::new(h.pixel.x, h.pixel.y));
+    let line = Stroke::new(1.0_f32, to_color32(pal.text_muted).linear_multiply(0.6));
+    painter.line_segment(
+        [Pos2::new(at.x, rect.top()), Pos2::new(at.x, rect.bottom())],
+        line,
+    );
+    painter.line_segment(
+        [Pos2::new(rect.left(), at.y), Pos2::new(rect.right(), at.y)],
+        line,
+    );
+    let h_figs = figures_between(own.min, own.max, 3);
+    let v_figs = figures_between(pane.y_min, pane.y_max, 3);
+    let mut lines = Vec::new();
+    if let Some(hit) = hit
+        && let Some(curve) = pane.polylines.get(hit.polyline)
+    {
+        painter.circle_filled(at, 3.5, to_color32(curve.color));
+        let name = curve
+            .label
+            .strip_suffix(&format!(" vs {}", own.label))
+            .unwrap_or(&curve.label);
+        let point = hit.point;
+        lines.push(format!(
+            "{} = {}",
+            own.label,
+            format_si(point.horizontal, &own.unit, h_figs)
+        ));
+        lines.push(format!(
+            "{name} = {}",
+            format_si(point.vertical, &curve.unit, v_figs)
+        ));
+        let x_figs = figures_between(layout.x_min, layout.x_max, 3);
+        lines.push(format!("at {}", format_si(point.x, &layout.x_unit, x_figs)));
+    } else if let (Some(h), Some(v)) = (
+        own_x_at_screen(pos.x, origin.x, pane),
+        pane_value_at(pane, local.y),
+    ) {
+        lines.push(format!(
+            "{} = {}",
+            own.label,
+            format_si(h, &own.unit, h_figs)
+        ));
+        lines.push(format!("Y = {}", format_si(v, &pane.y_unit, v_figs)));
+    }
+    if !lines.is_empty() {
+        paint_reading(painter, layout, &lines, pos, outer, font_size);
     }
 }
 
@@ -1379,7 +1470,17 @@ fn paint_drag_ghost(
     painter.galley(rect.min + Vec2::new(7.0, 4.0), galley, fg);
 }
 
+/// A dashed line longer than this, in points, is drawn solid. That many dashes run into each other
+/// (a thousand pulses in one view), and drawing each of them makes the viewer slow.
+const LONGEST_DASHED: f32 = 60_000.0;
+
 fn paint_styled_polyline(painter: &Painter, pts: &[Pos2], stroke: Stroke, style: LineStyle) {
+    let length = || -> f32 { pts.windows(2).map(|pair| pair[0].distance(pair[1])).sum() };
+    let style = if style != LineStyle::Solid && length() > LONGEST_DASHED {
+        LineStyle::Solid
+    } else {
+        style
+    };
     match style {
         LineStyle::Solid => {
             painter.add(Shape::line(pts.to_vec(), stroke));

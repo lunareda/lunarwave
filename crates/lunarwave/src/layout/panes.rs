@@ -11,7 +11,7 @@ use crate::layout::project::{
     extract_projected_y, map_x_norm, map_y_norm_for_scale, resolve_y_range_for_scale,
     samples_in_view,
 };
-use crate::layout::thin::{GAP, thin_curve};
+use crate::layout::thin::{CurvePoint, GAP, clip_curve, thin_curve};
 use crate::layout::{LayoutPane, LayoutPolyline, LayoutTick, compute_y_axis_ticks};
 use crate::model::digital::{DigitalTrace, LogicWord, Radix, format_word};
 use crate::model::units::compute_linear_ticks_with_step;
@@ -244,7 +244,7 @@ pub(crate) fn build_xy_pane(
         unit: String,
         color: PlotColor,
         trace: usize,
-        pairs: Vec<(f64, f64)>,
+        pairs: Vec<CurvePoint>,
     }
     let mut curves = Vec::new();
     let (mut h_lo, mut h_hi) = (f64::INFINITY, f64::NEG_INFINITY);
@@ -276,18 +276,30 @@ pub(crate) fn build_xy_pane(
         let in_view = |values: &[f64]| {
             samples_in_view(xs, values, (x_min, x_max), x_scale, ScaleMode::Linear)
         };
-        let pairs: Vec<(f64, f64)> = in_view(&hs)
+        let pairs: Vec<CurvePoint> = in_view(&hs)
             .into_iter()
             .zip(in_view(&ys))
-            .map(|((at, h), (_, v))| {
-                if (0.0..=1.0).contains(&at) {
-                    (h, v)
-                } else {
-                    (f64::NAN, f64::NAN)
+            .map(|((at, horizontal), (_, vertical))| {
+                if !(0.0..=1.0).contains(&at) {
+                    return GAP;
+                }
+                let x = match x_scale {
+                    ScaleMode::Linear => x_min + at * (x_max - x_min),
+                    ScaleMode::Log10 => x_min * (x_max / x_min).powf(at),
+                };
+                CurvePoint {
+                    x,
+                    horizontal,
+                    vertical,
                 }
             })
             .collect();
-        for &(h, v) in &pairs {
+        for &CurvePoint {
+            horizontal: h,
+            vertical: v,
+            ..
+        } in &pairs
+        {
             h_lo = h_lo.min(h);
             h_hi = h_hi.max(h);
             v_lo = v_lo.min(v);
@@ -308,7 +320,8 @@ pub(crate) fn build_xy_pane(
     }
     let (y_min, y_max) =
         resolve_y_range_for_scale(v_lo, v_hi, pane_spec.y_range, ScaleMode::Linear)?;
-    let (h_min, h_max) = resolve_y_range_for_scale(h_lo, h_hi, None, ScaleMode::Linear)?;
+    let (h_min, h_max) =
+        resolve_y_range_for_scale(h_lo, h_hi, pane_spec.own_x_range, ScaleMode::Linear)?;
     let y_unit = pane_spec
         .y_unit_override
         .clone()
@@ -339,15 +352,21 @@ pub(crate) fn build_xy_pane(
     let polylines = curves
         .into_iter()
         .map(|curve| {
-            let pixel = |&(h, v): &(f64, f64)| {
-                let u = map_x_norm(h, h_min, h_max, ScaleMode::Linear);
-                let w = map_y_norm_for_scale(v, y_min, y_max, ScaleMode::Linear);
-                u.zip(w).map_or(GAP, |(u, w)| PlotPoint {
+            let unit = |p: &CurvePoint| {
+                (
+                    (p.horizontal - h_min) / (h_max - h_min),
+                    (p.vertical - y_min) / (y_max - y_min),
+                )
+            };
+            let pixel = |p: &CurvePoint| {
+                let (u, w) = unit(p);
+                PlotPoint {
                     x: rect.x + u as f32 * rect.w,
                     y: rect.bottom() - w as f32 * rect.h,
-                })
+                }
             };
-            let points = thin_curve(curve.pairs.iter().map(pixel), rect, cap);
+            let shown = thin_curve(clip_curve(&curve.pairs, unit), pixel, rect, cap);
+            let points = shown.iter().map(pixel).collect();
             let trace = pane_spec
                 .traces
                 .iter()
@@ -361,6 +380,7 @@ pub(crate) fn build_xy_pane(
                 line_style: trace.map(|t| t.line_style).unwrap_or_default(),
                 y_axis: crate::spec::YAxisSide::Left,
                 points,
+                curve: shown,
             }
         })
         .collect();

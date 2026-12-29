@@ -7,12 +7,97 @@
 
 use crate::spec::{PlotPoint, PlotRect};
 
-/// Ends a line inside [`LayoutPolyline::points`](super::LayoutPolyline::points): the next point
-/// starts a new one.
-pub(crate) const GAP: PlotPoint = PlotPoint {
-    x: f32::NAN,
-    y: f32::NAN,
+/// A place on an X-Y curve.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CurvePoint {
+    /// Where it is on the plot's shared X axis: its time or frequency.
+    pub x: f64,
+    /// The value of the signal along the pane's own horizontal axis.
+    pub horizontal: f64,
+    /// The value of the trace.
+    pub vertical: f64,
+}
+
+/// Ends a line inside a curve: the next point starts a new one.
+pub(crate) const GAP: CurvePoint = CurvePoint {
+    x: f64::NAN,
+    horizontal: f64::NAN,
+    vertical: f64::NAN,
 };
+
+impl CurvePoint {
+    fn is_gap(&self) -> bool {
+        self.horizontal.is_nan() || self.vertical.is_nan()
+    }
+
+    /// The point at `t` (0 to 1) of the straight line from here to `to`.
+    #[must_use]
+    pub fn toward(&self, to: &Self, t: f64) -> Self {
+        let between = |a: f64, b: f64| a + (b - a) * t;
+        Self {
+            x: between(self.x, to.x),
+            horizontal: between(self.horizontal, to.horizontal),
+            vertical: between(self.vertical, to.vertical),
+        }
+    }
+}
+
+/// The parts of `curve` in the view and one view around it. `unit` gives a point's place in the view,
+/// from 0 to 1 both ways. Deep in a zoom the rest is too far away for pixel numbers.
+pub(crate) fn clip_curve(
+    curve: &[CurvePoint],
+    unit: impl Fn(&CurvePoint) -> (f64, f64),
+) -> Vec<CurvePoint> {
+    let mut out: Vec<CurvePoint> = Vec::with_capacity(curve.len());
+    let mut before: Option<(CurvePoint, (f64, f64))> = None;
+    // Whether `out` ends with `before`.
+    let mut joined = false;
+    for &next in curve {
+        if next.is_gap() {
+            before = None;
+            joined = false;
+            continue;
+        }
+        let to = unit(&next);
+        if let Some((prev, at)) = before {
+            let (mut start, mut end) = (0.0_f64, 1.0_f64);
+            for (a, b) in [(at.0, to.0), (at.1, to.1)] {
+                if (-1.0..=2.0).contains(&a) && (-1.0..=2.0).contains(&b) {
+                    continue;
+                }
+                if a == b {
+                    end = -1.0;
+                    continue;
+                }
+                let (t0, t1) = ((-1.0 - a) / (b - a), (2.0 - a) / (b - a));
+                start = start.max(t0.min(t1));
+                end = end.min(t0.max(t1));
+            }
+            if start <= end {
+                if !joined || start > 0.0 {
+                    if !out.is_empty() {
+                        out.push(GAP);
+                    }
+                    out.push(if start > 0.0 {
+                        prev.toward(&next, start)
+                    } else {
+                        prev
+                    });
+                }
+                out.push(if end < 1.0 {
+                    prev.toward(&next, end)
+                } else {
+                    next
+                });
+                joined = end >= 1.0;
+            } else {
+                joined = false;
+            }
+        }
+        before = Some((next, to));
+    }
+    out
+}
 
 /// Points closer together than this, in pixels, count as one.
 const SAME_POINT: f32 = 0.5;
@@ -97,37 +182,43 @@ impl Reached {
 /// `curve` without the parts that change nothing in the picture, when it has more than `enough`
 /// points. A [`GAP`] stands where a part is left out.
 pub(crate) fn thin_curve(
-    curve: impl ExactSizeIterator<Item = PlotPoint>,
+    curve: Vec<CurvePoint>,
+    pixel: impl Fn(&CurvePoint) -> PlotPoint,
     rect: PlotRect,
     enough: usize,
-) -> Vec<PlotPoint> {
+) -> Vec<CurvePoint> {
     if curve.len() <= enough {
-        return curve.collect();
+        return curve;
     }
     let mut reached = Reached::new(rect);
-    let mut out: Vec<PlotPoint> = Vec::new();
-    let mut at = GAP;
+    let mut out: Vec<CurvePoint> = Vec::new();
+    let mut before: Option<(CurvePoint, PlotPoint)> = None;
     // What was left out since the last point of `out`, while it is short.
-    let mut skipped: Vec<PlotPoint> = Vec::new();
+    let mut skipped: Vec<CurvePoint> = Vec::new();
     let mut skipped_len = f32::INFINITY;
     for next in curve {
-        if !next.is_drawn() || !at.is_drawn() {
-            at = next;
-            skipped_len = f32::INFINITY;
+        if next.is_gap() {
+            before = None;
             continue;
         }
-        let length = (next.x - at.x).hypot(next.y - at.y);
+        let to = pixel(&next);
+        let Some((prev, at)) = before else {
+            before = Some((next, to));
+            skipped_len = f32::INFINITY;
+            continue;
+        };
+        let length = (to.x - at.x).hypot(to.y - at.y);
         if length < SAME_POINT {
             continue;
         }
-        if reached.walk(at, next) {
+        if reached.walk(at, to) {
             if skipped_len <= SHORT {
                 out.append(&mut skipped);
             } else {
                 if !out.is_empty() {
                     out.push(GAP);
                 }
-                out.push(at);
+                out.push(prev);
             }
             out.push(next);
             skipped.clear();
@@ -138,7 +229,7 @@ pub(crate) fn thin_curve(
                 skipped.push(next);
             }
         }
-        at = next;
+        before = Some((next, to));
     }
     out
 }

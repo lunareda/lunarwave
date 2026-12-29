@@ -34,7 +34,8 @@ pub(crate) fn layout_notes(
 ) -> Vec<LayoutNote> {
     let mut out = Vec::new();
     for (source, note) in notes.iter().enumerate() {
-        let Some(pane) = panes.get(note.pane) else {
+        // A note sits at a place on the shared X axis, which an X-Y pane does not show.
+        let Some(pane) = panes.get(note.pane).filter(|p| p.own_x.is_none()) else {
             continue;
         };
         let (Some(u), Some(v)) = (

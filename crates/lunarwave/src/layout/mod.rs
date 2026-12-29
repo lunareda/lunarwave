@@ -6,6 +6,7 @@ pub(crate) mod notes;
 pub(crate) mod panes;
 mod project;
 mod thin;
+pub use thin::CurvePoint;
 
 use std::collections::BTreeMap;
 
@@ -49,6 +50,8 @@ pub struct LayoutPolyline {
     pub y_axis: YAxisSide,
     /// The corners of the line. A point that is not finite ends one line; see [`Self::lines`].
     pub points: Vec<PlotPoint>,
+    /// In an X-Y pane, what each of `points` stands for.
+    pub curve: Vec<CurvePoint>,
 }
 
 impl LayoutPolyline {
@@ -57,6 +60,58 @@ impl LayoutPolyline {
         self.points
             .split(|point| !point.is_drawn())
             .filter(|line| !line.is_empty())
+    }
+}
+
+/// The place on an X-Y curve next to the pointer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CurveHit {
+    /// Index of the curve in [`LayoutPane::polylines`].
+    pub polyline: usize,
+    pub point: CurvePoint,
+    pub pixel: PlotPoint,
+}
+
+impl LayoutPane {
+    /// The visible place on an X-Y curve closest to a pixel, at most `max_dist` pixels away.
+    #[must_use]
+    pub fn nearest_on_curve(&self, x: f32, y: f32, max_dist: f32) -> Option<CurveHit> {
+        let mut best: Option<(f32, CurveHit)> = None;
+        for (polyline, line) in self.polylines.iter().enumerate() {
+            for (ends, values) in line.points.windows(2).zip(line.curve.windows(2)) {
+                let ([a, b], [from, to]) = (ends, values) else {
+                    continue;
+                };
+                if !a.is_drawn() || !b.is_drawn() {
+                    continue;
+                }
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let len2 = dx * dx + dy * dy;
+                let t = if len2 <= f32::EPSILON {
+                    0.0
+                } else {
+                    (((x - a.x) * dx + (y - a.y) * dy) / len2).clamp(0.0, 1.0)
+                };
+                let pixel = PlotPoint {
+                    x: a.x + t * dx,
+                    y: a.y + t * dy,
+                };
+                let dist = (x - pixel.x).hypot(y - pixel.y);
+                let r = self.rect;
+                let shown =
+                    (r.x..=r.right()).contains(&pixel.x) && (r.y..=r.bottom()).contains(&pixel.y);
+                if shown && dist <= max_dist && best.as_ref().is_none_or(|(d, _)| dist < *d) {
+                    let point = from.toward(to, f64::from(t));
+                    let hit = CurveHit {
+                        polyline,
+                        point,
+                        pixel,
+                    };
+                    best = Some((dist, hit));
+                }
+            }
+        }
+        best.map(|(_, hit)| hit)
     }
 }
 
@@ -120,6 +175,28 @@ pub struct PlotLayout {
     pub show_legend: bool,
     /// Axis labels are drawn inside the panes ([`PlotSpec::labels_inside`]).
     pub labels_inside: bool,
+}
+
+impl PlotLayout {
+    /// Top and bottom of each group of neighbouring panes with the shared X axis. A place on that
+    /// axis, such as a cursor, means nothing in an X-Y pane.
+    #[must_use]
+    pub fn shared_x_spans(&self) -> Vec<(f32, f32)> {
+        let mut spans: Vec<(f32, f32)> = Vec::new();
+        let mut open = false;
+        for pane in &self.panes {
+            if pane.own_x.is_some() {
+                open = false;
+                continue;
+            }
+            match spans.last_mut() {
+                Some(span) if open => span.1 = pane.rect.bottom(),
+                _ => spans.push((pane.rect.y, pane.rect.bottom())),
+            }
+            open = true;
+        }
+        spans
+    }
 }
 
 /// Strip SPICE comment markers (`*`) and `sch_path:` prefixes from raw plot titles.
@@ -666,6 +743,7 @@ fn build_pane(
             line_style: series.line_style,
             y_axis: series.y_axis,
             points,
+            curve: Vec::new(),
         });
     }
 

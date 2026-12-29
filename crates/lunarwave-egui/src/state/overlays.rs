@@ -171,6 +171,7 @@ impl WaveformUiState {
             pane.split_buses_outside_lanes();
             pane.y_range = None;
             pane.right_y_range = None;
+            pane.own_x_range = None;
         }
         if self.extras.y_cursors.is_some_and(|c| c.ui_pane == ui_pane) {
             self.extras.y_cursors = None;

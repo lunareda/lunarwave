@@ -13,11 +13,22 @@ use tiny_skia::{
 
 use crate::WaveformError;
 use crate::layout::notes::write_svg_notes;
-use crate::layout::{LayoutPane, PlotLayout, build_multi_plot_layout, build_plot_layout};
+use crate::layout::{
+    LayoutCursor, LayoutPane, PlotLayout, build_multi_plot_layout, build_plot_layout,
+};
 use crate::model::{Plot, WaveformDataset};
 use crate::render::panes::{render_png_pane_extras, write_svg_pane_extras};
 use crate::render::stroke_text::{layout_text_segments, measure_text_width};
 use crate::spec::{LineStyle, MAX_PLOT_DIM, PlotColor, PlotSpec};
+
+/// Each cursor with the top and bottom of every line it needs.
+fn cursor_lines(layout: &PlotLayout) -> impl Iterator<Item = (&LayoutCursor, (f32, f32))> {
+    let spans = layout.shared_x_spans();
+    layout
+        .cursors
+        .iter()
+        .flat_map(move |cursor| spans.clone().into_iter().map(move |span| (cursor, span)))
+}
 
 /// Render `plot` according to `spec` into a standalone XML `<svg>` string.
 pub fn render_plot_svg(plot: &Plot, spec: &PlotSpec) -> Result<String, WaveformError> {
@@ -67,12 +78,7 @@ fn render_layout_svg(layout: &PlotLayout) -> String {
         write_svg_pane_extras(&mut svg, layout, pane);
     }
 
-    for cursor in &layout.cursors {
-        let top = layout.panes.first().map_or(34.0, |p| p.rect.y);
-        let bottom = layout
-            .panes
-            .last()
-            .map_or(layout.height as f32 - 36.0, |p| p.rect.bottom());
+    for (cursor, (top, bottom)) in cursor_lines(layout) {
         let _ = writeln!(
             svg,
             r#"  <line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="1.2" stroke-dasharray="4 3" />"#,
@@ -321,12 +327,7 @@ fn render_layout_png(layout: &PlotLayout) -> Result<Vec<u8>, WaveformError> {
         render_png_pane_extras(&mut pixmap, layout, pane);
     }
 
-    for cursor in &layout.cursors {
-        let top = layout.panes.first().map_or(34.0, |p| p.rect.y);
-        let bottom = layout
-            .panes
-            .last()
-            .map_or(layout.height as f32 - 36.0, |p| p.rect.bottom());
+    for (cursor, (top, bottom)) in cursor_lines(layout) {
         let paint = make_paint(cursor.color);
         let stroke = Stroke {
             width: 1.3,

@@ -134,6 +134,9 @@ pub fn show_waveform_context_menu(
                 state.push_zoom_snapshot();
                 state.x_range = None;
                 state.x_tick_step = None;
+                for pane in &mut state.panes {
+                    pane.own_x_range = None;
+                }
                 ui.close_menu();
             }
         }

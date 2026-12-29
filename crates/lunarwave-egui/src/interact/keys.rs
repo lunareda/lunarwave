@@ -8,7 +8,7 @@ use egui::{Key, Modifiers};
 use lunarwave::{Plot, PlotLayout, ScaleMode, step_sample};
 
 use crate::analysis::{ActiveCursor, CursorSnap, NoteAnchor, PlotNote};
-use crate::interact::PaneMapping;
+use crate::interact::{PaneMapping, pan_own_x, zoom_own_x};
 use crate::state::{WaveformSideTab, WaveformUiState};
 
 /// Shortcut hints shown in tooltips and menus.
@@ -205,9 +205,16 @@ pub fn handle_plot_keys_with_layout(
     }
 
     if zoom_x_in {
-        zoom_x_center(state, plot, layout, 0.75, now_secs);
+        zoom_x_center(state, plot, layout, mappings, 0.75, now_secs);
     } else if zoom_x_out {
-        zoom_x_center(state, plot, layout, 1.333_333_333_333_333_3, now_secs);
+        zoom_x_center(
+            state,
+            plot,
+            layout,
+            mappings,
+            1.333_333_333_333_333_3,
+            now_secs,
+        );
     }
     if let Some(layout) = layout {
         if zoom_y_in {
@@ -217,9 +224,9 @@ pub fn handle_plot_keys_with_layout(
         }
     }
     if pan_left {
-        pan_x_fraction(state, plot, layout, -0.2, now_secs);
+        pan_x_fraction(state, plot, layout, mappings, -0.2, now_secs);
     } else if pan_right {
-        pan_x_fraction(state, plot, layout, 0.2, now_secs);
+        pan_x_fraction(state, plot, layout, mappings, 0.2, now_secs);
     }
     if let Some(idx) = pane_pick {
         state.select_pane(idx);
@@ -310,13 +317,32 @@ fn current_x_bounds(
     (lo.is_finite() && hi.is_finite() && hi > lo).then_some((lo, hi, scale))
 }
 
+/// The active pane, when it is an X-Y pane with its own horizontal axis.
+fn active_xy_pane<'a>(
+    state: &WaveformUiState,
+    layout: Option<&'a PlotLayout>,
+    mappings: &[PaneMapping],
+) -> Option<(usize, &'a PlotLayout)> {
+    let target = state.target_pane_index().unwrap_or(0);
+    let layout = layout?;
+    let idx = mappings.iter().position(|m| m.ui_pane_idx == target)?;
+    layout.panes.get(idx)?.own_x.as_ref()?;
+    Some((idx, layout))
+}
+
 fn zoom_x_center(
     state: &mut WaveformUiState,
     plot: &Plot,
     layout: Option<&PlotLayout>,
+    mappings: &[PaneMapping],
     factor: f64,
     now_secs: f64,
 ) {
+    if let Some((idx, layout)) = active_xy_pane(state, layout, mappings) {
+        state.push_gesture_snapshot(now_secs);
+        zoom_own_x(state, layout, mappings, idx, 0.5, factor);
+        return;
+    }
     let Some((lo, hi, scale)) = current_x_bounds(state, plot, layout) else {
         return;
     };
@@ -350,9 +376,15 @@ fn pan_x_fraction(
     state: &mut WaveformUiState,
     plot: &Plot,
     layout: Option<&PlotLayout>,
+    mappings: &[PaneMapping],
     frac: f64,
     now_secs: f64,
 ) {
+    if let Some((idx, layout)) = active_xy_pane(state, layout, mappings) {
+        state.push_gesture_snapshot(now_secs);
+        pan_own_x(state, layout, mappings, idx, frac);
+        return;
+    }
     let Some((lo, hi, scale)) = current_x_bounds(state, plot, layout) else {
         return;
     };
