@@ -1,6 +1,6 @@
 # LunarWave status
 
-## After 0.6.3 (2026-12-29): X-Y panes in use, and dashed lines
+## 0.6.4 (2026-12-29): X-Y panes in use, and dashed lines
 - Zoom (wheel, pinch, box, `+`/`-`) and pan (drag, sideways scroll, `[`/`]`) in an X-Y pane act on the pane's own horizontal
   axis (`PaneSpec::own_x_range`). They changed the hidden time range, which took parts of the curve away. Fit, undo and a
   double click on the axis work on it, too. The time range is still set by the time panes, the overview strip and the X axis
@@ -12,9 +12,9 @@
 - A dashed line longer than 60,000 points is drawn solid. Drawing each dash of a thousand pulses took 85 ms a frame, now 2 ms.
 - *Checked:* workspace tests, clippy, `xtask` checks; 924 random X-Y zooms down to a billionth of the curve, within 0.5 pixels
   of the exact curve; plots that are not zoomed give the same SVG as before; LunarSchem's 614 interface tests; on screen in
-  its desktop app on macOS. *Not checked:* Linux, Windows, a browser, a phone. LunarSchem needs a new tag.
+  its desktop app on macOS. *Not checked:* Linux, Windows, a browser, a phone. LunarSchem pins tag `v0.6.4`.
 
-## After 0.6.3 (2026-12-29): zoomed plots
+## 0.6.4 (2026-12-29): zoomed plots
 - A line reaches both sides of a zoomed view. Samples outside the view were dropped before the line was drawn, so it ended at
   the last sample inside, and a view between two samples was empty (`samples_in_view` in `layout/project.rs`).
 - With vertical zoom a line keeps its slope. Points above or below the view were moved onto its border. They keep their place
@@ -27,7 +27,7 @@
   hysteresis loop, several sweeps in one trace, gaps, log axes); plots that are not zoomed give the same SVG as before; X-Y
   curves of up to 200,000 samples within 1.4 pixels of the exact curve; on screen in LunarSchem's desktop app on macOS. A plot of 10 million points takes 57 ms, 45 ms before. An X-Y
   curve of 1 million samples takes 9 ms, 4 ms before.
-  *Not checked:* Linux, Windows, a browser, a phone. LunarSchem needs a new tag.
+  *Not checked:* Linux, Windows, a browser, a phone. LunarSchem pins tag `v0.6.4`.
 
 ## 0.6.3 (2026-12-27): live-results signal selection and vertical zoom on digital logic lanes
 - Includes `0.6.2` vertical zoom/pan on digital logic lanes together with `6e530a5` (re-selecting starting signals while
