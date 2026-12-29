@@ -7,8 +7,8 @@ pub mod stroke_text;
 use std::fmt::Write as _;
 
 use tiny_skia::{
-    Color as SkiaColor, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Rect as SkiaRect, Stroke,
-    StrokeDash,
+    Color as SkiaColor, FillRule, LineCap, LineJoin, Mask, Paint, PathBuilder, Pixmap,
+    Rect as SkiaRect, Stroke, StrokeDash,
 };
 
 use crate::WaveformError;
@@ -496,18 +496,24 @@ fn render_png_pane(pixmap: &mut Pixmap, layout: &PlotLayout, pane: &LayoutPane) 
         draw_stroke_text(pixmap, title, r.x + 4.0, r.y - 12.0, 8.5, pal.text_muted);
     }
 
-    // Trace polylines.
+    // Trace polylines, clipped to the pane.
+    let mut clip = Mask::new(pixmap.width(), pixmap.height());
+    if let (Some(mask), Some(area)) = (&mut clip, SkiaRect::from_xywh(r.x, r.y, r.w, r.h)) {
+        let area = PathBuilder::from_rect(area);
+        mask.fill_path(
+            &area,
+            FillRule::Winding,
+            true,
+            tiny_skia::Transform::identity(),
+        );
+    }
     for line in &pane.polylines {
         let mut pb = PathBuilder::new();
-        let mut started = false;
-        for pt in &line.points {
-            let x = pt.x.clamp(r.x, r.right());
-            let y = pt.y.clamp(r.y, r.bottom());
-            if !started {
-                pb.move_to(x, y);
-                started = true;
+        for (i, pt) in line.points.iter().enumerate() {
+            if i == 0 {
+                pb.move_to(pt.x, pt.y);
             } else {
-                pb.line_to(x, y);
+                pb.line_to(pt.x, pt.y);
             }
         }
         if let Some(path) = pb.finish() {
@@ -529,7 +535,7 @@ fn render_png_pane(pixmap: &mut Pixmap, layout: &PlotLayout, pane: &LayoutPane) 
                 &paint,
                 &trace_stroke,
                 tiny_skia::Transform::identity(),
-                None,
+                clip.as_ref(),
             );
         }
     }

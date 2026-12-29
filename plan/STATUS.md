@@ -1,5 +1,16 @@
 # LunarWave status
 
+## After 0.6.3 (2026-12-29): zoomed plots
+- A line reaches both sides of a zoomed view. Samples outside the view were dropped before the line was drawn, so it ended at
+  the last sample inside, and a view between two samples was empty (`samples_in_view` in `layout/project.rs`).
+- With vertical zoom a line keeps its slope. Points above or below the view were moved onto its border. They keep their place
+  now, and the app, the SVG and the PNG clip the line.
+- The automatic vertical range counts the values at the two sides of the view, too.
+- *Checked:* workspace tests, clippy, `xtask` checks; 2800 random views against the exact curve (rising and falling X, a
+  hysteresis loop, several sweeps in one trace, gaps, log axes); plots that are not zoomed give the same SVG as before; on
+  screen in LunarSchem's desktop app on macOS. A plot of 10 million points takes 57 ms, 45 ms before.
+  *Not checked:* Linux, Windows, a browser, a phone. LunarSchem needs a new tag.
+
 ## 0.6.3 (2026-12-27): live-results signal selection and vertical zoom on digital logic lanes
 - Includes `0.6.2` vertical zoom/pan on digital logic lanes together with `6e530a5` (re-selecting starting signals while
   live results arrive). LunarSchem pins tag `v0.6.3`.

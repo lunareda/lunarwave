@@ -20,7 +20,7 @@ pub use crate::layout::panes::{
 use crate::layout::panes::{build_lanes_pane, build_xy_pane, place_y_cursors};
 use crate::layout::project::{
     extract_projected_y, finalize_x_range, map_x_norm, map_y_norm_for_scale, project_and_decimate,
-    resolve_x_range, resolve_y_range_for_scale,
+    resolve_x_range, resolve_y_range_for_scale, samples_in_view,
 };
 use crate::model::units::{compute_linear_ticks_with_step, compute_log10_ticks_with_minor};
 use crate::model::{Plot, ScaleMode, WaveformDataset};
@@ -429,14 +429,14 @@ fn build_layout_with_room<'a>(
 }
 
 struct ResolvedSeries {
-    plot_idx: usize,
     label: String,
     unit: String,
     color: PlotColor,
     line_width: f32,
     line_style: LineStyle,
     y_axis: YAxisSide,
-    ys: Vec<f64>,
+    /// From [`samples_in_view`].
+    samples: Vec<(f64, f64)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -539,14 +539,8 @@ fn build_pane(
             YAxisSide::Left => pane_spec.y_scale,
             YAxisSide::Right => pane_spec.right_y_scale,
         };
-        for (p_idx, &y) in ys.iter().enumerate() {
-            let Some(&x) = src_xs.get(p_idx) else { break };
-            if x < x_min || x > x_max || !y.is_finite() {
-                continue;
-            }
-            if scale_for_side == ScaleMode::Log10 && y <= 0.0 {
-                continue;
-            }
+        let samples = samples_in_view(src_xs, &ys, (x_min, x_max), x_scale, scale_for_side);
+        for &(_, y) in &samples {
             match trace_spec.y_axis {
                 YAxisSide::Left => {
                     left_min = left_min.min(y);
@@ -582,14 +576,13 @@ fn build_pane(
             .color
             .unwrap_or_else(|| palette.trace_colors[idx % palette.trace_colors.len()]);
         series_list.push(ResolvedSeries {
-            plot_idx: src_idx,
             label,
             unit,
             color,
             line_width: trace_spec.line_width.clamp(0.5, 6.0),
             line_style: trace_spec.line_style,
             y_axis: trace_spec.y_axis,
-            ys,
+            samples,
         });
     }
 
@@ -641,19 +634,12 @@ fn build_pane(
     let max_cols = (rect.w.ceil() as usize).max(64);
     let mut polylines = Vec::with_capacity(series_list.len());
     for series in series_list {
-        let (_, series_xs) = plot_cache
-            .get(&series.plot_idx)
-            .ok_or(WaveformError::PlotNotFound)?;
         let (trace_ymin, trace_ymax, trace_yscale) = match (series.y_axis, &right_y) {
             (YAxisSide::Right, Some(ra)) => (ra.y_min, ra.y_max, ra.y_scale),
             _ => (y_min, y_max, pane_spec.y_scale),
         };
         let points = project_and_decimate(
-            series_xs,
-            &series.ys,
-            x_min,
-            x_max,
-            x_scale,
+            &series.samples,
             trace_ymin,
             trace_ymax,
             trace_yscale,
