@@ -106,6 +106,14 @@ pub struct PlotPoint {
     pub y: f32,
 }
 
+impl PlotPoint {
+    /// Whether this is a place on the plot, not the end of a line.
+    #[must_use]
+    pub fn is_drawn(&self) -> bool {
+        self.x.is_finite() && self.y.is_finite()
+    }
+}
+
 /// Built-in color themes for LunarWave plot rendering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -532,6 +540,9 @@ pub struct PaneSpec {
     pub right_y_unit_override: Option<String>,
     #[serde(default)]
     pub mode: PaneMode,
+    /// What an X-Y pane shows of its own horizontal axis; all of it when `None`.
+    #[serde(default)]
+    pub own_x_range: Option<(f64, f64)>,
     #[serde(default = "default_height_weight")]
     pub height_weight: f32,
 }
@@ -552,6 +563,7 @@ impl PaneSpec {
             right_y_tick_step: None,
             right_y_unit_override: None,
             mode: PaneMode::Analog,
+            own_x_range: None,
             height_weight: default_height_weight(),
         }
     }
@@ -583,6 +595,7 @@ impl PaneSpec {
             right_y_tick_step: None,
             right_y_unit_override: Some("deg".to_owned()),
             mode: PaneMode::Analog,
+            own_x_range: None,
             height_weight: default_height_weight(),
         }
     }

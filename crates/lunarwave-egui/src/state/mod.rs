@@ -80,6 +80,8 @@ pub struct WaveformPaneConfig {
     pub bode_mode: BodeDisplayMode,
     /// Traces against X, an X-Y plot, or logic lanes.
     pub mode: PaneMode,
+    /// The part of an X-Y pane's own horizontal axis on show; all of it when `None`.
+    pub own_x_range: Option<(f64, f64)>,
     /// Relative vertical height share when multiple panes are stacked.
     pub height_weight: f32,
 }
@@ -96,6 +98,7 @@ impl Default for WaveformPaneConfig {
             right_y_tick_step: None,
             bode_mode: BodeDisplayMode::Overlay,
             mode: PaneMode::Analog,
+            own_x_range: None,
             height_weight: 1.0,
         }
     }
@@ -252,10 +255,9 @@ impl WaveformUiState {
     /// Reset X and all pane Y ranges back to autoscale fit (recording a zoom snapshot first).
     pub fn reset_all_zoom(&mut self) {
         let has_manual = self.x_range.is_some()
-            || self
-                .panes
-                .iter()
-                .any(|p| p.y_range.is_some() || p.right_y_range.is_some());
+            || self.panes.iter().any(|p| {
+                p.y_range.is_some() || p.right_y_range.is_some() || p.own_x_range.is_some()
+            });
         if has_manual {
             self.push_zoom_snapshot();
         }
@@ -263,6 +265,7 @@ impl WaveformUiState {
         for pane in &mut self.panes {
             pane.y_range = None;
             pane.right_y_range = None;
+            pane.own_x_range = None;
         }
     }
 
@@ -439,6 +442,7 @@ impl WaveformUiState {
             for pane in &mut self.panes {
                 pane.y_range = None;
                 pane.right_y_range = None;
+                pane.own_x_range = None;
             }
             self.clear_history();
             self.op_show_as_plot = false;
@@ -733,6 +737,7 @@ impl WaveformUiState {
             pane.traces.clear();
             pane.y_range = None;
             pane.right_y_range = None;
+            pane.own_x_range = None;
             self.active_pane_idx = Some(idx);
         }
     }

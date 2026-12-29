@@ -110,3 +110,75 @@ fn logic_lanes_honor_vertical_y_zoom() -> Result<(), Box<dyn Error>> {
     );
     Ok(())
 }
+
+#[test]
+fn a_long_xy_curve_keeps_its_shape_and_its_ends() -> Result<(), Box<dyn Error>> {
+    // An inverter that switches 2000 times: a few samples at each edge, nothing in between.
+    let edge = [
+        (0.0, 1.8),
+        (0.6, 1.8),
+        (1.0, 1.2),
+        (1.4, 0.1),
+        (1.8, 0.0),
+        (1.2, 0.0),
+        (0.6, 0.05),
+        (0.0, 1.2),
+    ];
+    let samples: Vec<(f64, f64)> = std::iter::repeat_n(edge, 2000).flatten().collect();
+    let mut plot = plot();
+    plot.signals = vec![
+        Signal::new_real(
+            "time",
+            SignalKind::Time,
+            (0..samples.len()).map(|i| i as f64).collect(),
+        ),
+        Signal::new_real(
+            "v(in)",
+            SignalKind::Voltage,
+            samples.iter().map(|s| s.0).collect(),
+        ),
+        Signal::new_real(
+            "v(out)",
+            SignalKind::Voltage,
+            samples.iter().map(|s| s.1).collect(),
+        ),
+    ];
+    let mut spec = PlotSpec::from_signals(&plot, &["v(out)"], 800, 400)?;
+    spec.panes[0].mode = PaneMode::Xy {
+        x_signal: "v(in)".to_owned(),
+    };
+    let corners = |spec: &PlotSpec| -> Result<Vec<(f64, f64)>, Box<dyn Error>> {
+        let layout = build_plot_layout(&plot, spec)?;
+        let pane = &layout.panes[0];
+        let own = pane.own_x.as_ref().ok_or("no X axis")?;
+        let lines = pane.polylines[0].lines().flatten();
+        Ok(lines
+            .map(|p| {
+                let (h, v) = (
+                    (p.x - pane.rect.x) / pane.rect.w,
+                    (pane.rect.bottom() - p.y) / pane.rect.h,
+                );
+                (
+                    own.min + f64::from(h) * (own.max - own.min),
+                    pane.y_min + f64::from(v) * (pane.y_max - pane.y_min),
+                )
+            })
+            .collect())
+    };
+    let near = |a: &(f64, f64), b: &(f64, f64)| (a.0 - b.0).hypot(a.1 - b.1) < 0.01;
+
+    // Every corner of the loop is there, and nothing else, once.
+    let whole = corners(&spec)?;
+    assert!(edge.iter().all(|e| whole.iter().any(|w| near(e, w))));
+    assert!(whole.len() < 20, "{} points", whole.len());
+
+    // Half a step before the third sample to half a step after it.
+    spec.x_range = Some((801.5, 802.5));
+    let part = corners(&spec)?;
+    let ends = [(0.8, 1.5), (1.0, 1.2), (1.2, 0.65)];
+    assert!(
+        part.len() == 3 && part.iter().zip(&ends).all(|(p, e)| near(p, e)),
+        "{part:?}"
+    );
+    Ok(())
+}

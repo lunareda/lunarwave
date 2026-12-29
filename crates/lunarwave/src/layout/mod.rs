@@ -5,6 +5,8 @@ pub(crate) mod labels;
 pub(crate) mod notes;
 pub(crate) mod panes;
 mod project;
+mod thin;
+pub use thin::CurvePoint;
 
 use std::collections::BTreeMap;
 
@@ -20,7 +22,7 @@ pub use crate::layout::panes::{
 use crate::layout::panes::{build_lanes_pane, build_xy_pane, place_y_cursors};
 use crate::layout::project::{
     extract_projected_y, finalize_x_range, map_x_norm, map_y_norm_for_scale, project_and_decimate,
-    resolve_x_range, resolve_y_range_for_scale,
+    resolve_x_range, resolve_y_range_for_scale, samples_in_view,
 };
 use crate::model::units::{compute_linear_ticks_with_step, compute_log10_ticks_with_minor};
 use crate::model::{Plot, ScaleMode, WaveformDataset};
@@ -46,7 +48,71 @@ pub struct LayoutPolyline {
     pub line_width: f32,
     pub line_style: LineStyle,
     pub y_axis: YAxisSide,
+    /// The corners of the line. A point that is not finite ends one line; see [`Self::lines`].
     pub points: Vec<PlotPoint>,
+    /// In an X-Y pane, what each of `points` stands for.
+    pub curve: Vec<CurvePoint>,
+}
+
+impl LayoutPolyline {
+    /// The unbroken lines to draw, one after the other.
+    pub fn lines(&self) -> impl Iterator<Item = &[PlotPoint]> {
+        self.points
+            .split(|point| !point.is_drawn())
+            .filter(|line| !line.is_empty())
+    }
+}
+
+/// The place on an X-Y curve next to the pointer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CurveHit {
+    /// Index of the curve in [`LayoutPane::polylines`].
+    pub polyline: usize,
+    pub point: CurvePoint,
+    pub pixel: PlotPoint,
+}
+
+impl LayoutPane {
+    /// The visible place on an X-Y curve closest to a pixel, at most `max_dist` pixels away.
+    #[must_use]
+    pub fn nearest_on_curve(&self, x: f32, y: f32, max_dist: f32) -> Option<CurveHit> {
+        let mut best: Option<(f32, CurveHit)> = None;
+        for (polyline, line) in self.polylines.iter().enumerate() {
+            for (ends, values) in line.points.windows(2).zip(line.curve.windows(2)) {
+                let ([a, b], [from, to]) = (ends, values) else {
+                    continue;
+                };
+                if !a.is_drawn() || !b.is_drawn() {
+                    continue;
+                }
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let len2 = dx * dx + dy * dy;
+                let t = if len2 <= f32::EPSILON {
+                    0.0
+                } else {
+                    (((x - a.x) * dx + (y - a.y) * dy) / len2).clamp(0.0, 1.0)
+                };
+                let pixel = PlotPoint {
+                    x: a.x + t * dx,
+                    y: a.y + t * dy,
+                };
+                let dist = (x - pixel.x).hypot(y - pixel.y);
+                let r = self.rect;
+                let shown =
+                    (r.x..=r.right()).contains(&pixel.x) && (r.y..=r.bottom()).contains(&pixel.y);
+                if shown && dist <= max_dist && best.as_ref().is_none_or(|(d, _)| dist < *d) {
+                    let point = from.toward(to, f64::from(t));
+                    let hit = CurveHit {
+                        polyline,
+                        point,
+                        pixel,
+                    };
+                    best = Some((dist, hit));
+                }
+            }
+        }
+        best.map(|(_, hit)| hit)
+    }
 }
 
 /// Right-side secondary Y axis geometry when a pane contains right-axis traces.
@@ -109,6 +175,28 @@ pub struct PlotLayout {
     pub show_legend: bool,
     /// Axis labels are drawn inside the panes ([`PlotSpec::labels_inside`]).
     pub labels_inside: bool,
+}
+
+impl PlotLayout {
+    /// Top and bottom of each group of neighbouring panes with the shared X axis. A place on that
+    /// axis, such as a cursor, means nothing in an X-Y pane.
+    #[must_use]
+    pub fn shared_x_spans(&self) -> Vec<(f32, f32)> {
+        let mut spans: Vec<(f32, f32)> = Vec::new();
+        let mut open = false;
+        for pane in &self.panes {
+            if pane.own_x.is_some() {
+                open = false;
+                continue;
+            }
+            match spans.last_mut() {
+                Some(span) if open => span.1 = pane.rect.bottom(),
+                _ => spans.push((pane.rect.y, pane.rect.bottom())),
+            }
+            open = true;
+        }
+        spans
+    }
 }
 
 /// Strip SPICE comment markers (`*`) and `sch_path:` prefixes from raw plot titles.
@@ -429,14 +517,14 @@ fn build_layout_with_room<'a>(
 }
 
 struct ResolvedSeries {
-    plot_idx: usize,
     label: String,
     unit: String,
     color: PlotColor,
     line_width: f32,
     line_style: LineStyle,
     y_axis: YAxisSide,
-    ys: Vec<f64>,
+    /// From [`samples_in_view`].
+    samples: Vec<(f64, f64)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -471,6 +559,7 @@ fn build_pane(
                 primary_plot_index,
                 x_min,
                 x_max,
+                x_scale,
                 pane_spec,
                 x_signal,
                 rect,
@@ -539,14 +628,8 @@ fn build_pane(
             YAxisSide::Left => pane_spec.y_scale,
             YAxisSide::Right => pane_spec.right_y_scale,
         };
-        for (p_idx, &y) in ys.iter().enumerate() {
-            let Some(&x) = src_xs.get(p_idx) else { break };
-            if x < x_min || x > x_max || !y.is_finite() {
-                continue;
-            }
-            if scale_for_side == ScaleMode::Log10 && y <= 0.0 {
-                continue;
-            }
+        let samples = samples_in_view(src_xs, &ys, (x_min, x_max), x_scale, scale_for_side);
+        for &(_, y) in &samples {
             match trace_spec.y_axis {
                 YAxisSide::Left => {
                     left_min = left_min.min(y);
@@ -582,14 +665,13 @@ fn build_pane(
             .color
             .unwrap_or_else(|| palette.trace_colors[idx % palette.trace_colors.len()]);
         series_list.push(ResolvedSeries {
-            plot_idx: src_idx,
             label,
             unit,
             color,
             line_width: trace_spec.line_width.clamp(0.5, 6.0),
             line_style: trace_spec.line_style,
             y_axis: trace_spec.y_axis,
-            ys,
+            samples,
         });
     }
 
@@ -641,19 +723,12 @@ fn build_pane(
     let max_cols = (rect.w.ceil() as usize).max(64);
     let mut polylines = Vec::with_capacity(series_list.len());
     for series in series_list {
-        let (_, series_xs) = plot_cache
-            .get(&series.plot_idx)
-            .ok_or(WaveformError::PlotNotFound)?;
         let (trace_ymin, trace_ymax, trace_yscale) = match (series.y_axis, &right_y) {
             (YAxisSide::Right, Some(ra)) => (ra.y_min, ra.y_max, ra.y_scale),
             _ => (y_min, y_max, pane_spec.y_scale),
         };
         let points = project_and_decimate(
-            series_xs,
-            &series.ys,
-            x_min,
-            x_max,
-            x_scale,
+            &series.samples,
             trace_ymin,
             trace_ymax,
             trace_yscale,
@@ -668,6 +743,7 @@ fn build_pane(
             line_style: series.line_style,
             y_axis: series.y_axis,
             points,
+            curve: Vec::new(),
         });
     }
 

@@ -101,6 +101,12 @@ pub fn build_active_plot_spec_with_map(
         let use_color_per_corner =
             !multi_corner || visible_signal_count <= 1 || state.color_by_corner;
 
+        // The signal along an X-Y pane's own axis.
+        let against = match &pane.mode {
+            PaneMode::Xy { x_signal } => Some(x_signal),
+            _ => None,
+        };
+
         for (trace_idx, tr) in pane.traces.iter().enumerate() {
             let exists_in_any = overlay_plots.iter().any(|&p_idx| {
                 dataset
@@ -123,6 +129,11 @@ pub fn build_active_plot_spec_with_map(
                 let Ok(sig) = resolve_trace_signal(src_plot, &tr.expr) else {
                     continue;
                 };
+                if corner_ord > 0
+                    && against.is_some_and(|x| resolve_trace_signal(src_plot, x).is_err())
+                {
+                    continue;
+                }
                 let base_label = tr.label.clone().unwrap_or_else(|| sig.name.clone());
                 let swept = family
                     .as_ref()
@@ -153,7 +164,7 @@ pub fn build_active_plot_spec_with_map(
                 let line_width = tr.line_width + thick_boost + swept.as_ref().map_or(0.0, |s| s.2);
                 let plot_index = multi_corner.then_some(p_idx);
 
-                if sig.data.is_complex() {
+                if sig.data.is_complex() && against.is_none() {
                     complex_entries.push(ComplexEntry {
                         trace_idx,
                         expr: tr.expr.clone(),
@@ -181,7 +192,10 @@ pub fn build_active_plot_spec_with_map(
             }
         }
 
-        if !multi_corner && let Some(reference) = state.analysis.reference.as_ref() {
+        if !multi_corner
+            && against.is_none()
+            && let Some(reference) = state.analysis.reference.as_ref()
+        {
             let extra = reference_traces(&real_traces, reference, dataset.plots.len());
             real_traces.extend(extra.into_iter().map(|t| (usize::MAX, t)));
         }
@@ -195,9 +209,15 @@ pub fn build_active_plot_spec_with_map(
             let mut ps = PaneSpec::new(real_traces.into_iter().map(|(_, t)| t).collect());
             ps.title = pane.title.clone();
             ps.y_range = pane.y_range;
-            ps.y_scale = pane.y_scale;
             ps.y_tick_step = pane.y_tick_step;
             ps.height_weight = pane.height_weight;
+            if against.is_some() {
+                // Both axes of an X-Y pane are linear.
+                ps.mode = pane.mode.clone();
+                ps.own_x_range = pane.own_x_range;
+            } else {
+                ps.y_scale = pane.y_scale;
+            }
             pane_specs.push(ps);
             mappings.push(PaneMapping {
                 ui_pane_idx,
@@ -502,7 +522,7 @@ fn note_specs(state: &WaveformUiState, plot: Option<&Plot>, panes: &[PaneSpec]) 
 // sweep family colours and labels, and horizontal cursors.
 
 pub fn special_pane_spec(pane: &WaveformPaneConfig) -> Option<(PaneSpec, Vec<usize>)> {
-    if pane.mode == PaneMode::Analog {
+    if !matches!(pane.mode, PaneMode::Lanes { .. }) {
         return None;
     }
     let traces = pane

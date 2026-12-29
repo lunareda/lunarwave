@@ -256,3 +256,74 @@ fn empty_pane_spec_builds_valid_empty_pane() {
         assert!(!layout.panes[0].y_ticks.is_empty());
     }
 }
+
+#[test]
+fn zoomed_lines_reach_the_sides_and_keep_their_slope() -> Result<(), WaveformError> {
+    // A pulse as a simulator saves it: samples at the edges, hardly any where it is flat.
+    let time = vec![14.10, 14.151, 14.152, 14.165, 14.20, 14.201, 14.25];
+    let volts = vec![1.8, 1.8, 0.0, 0.0, 0.0, 1.8, 1.8];
+    let plot = Plot {
+        title: String::new(),
+        plot_name: "Transient".to_owned(),
+        date: String::new(),
+        x_index: 0,
+        default_x_scale: ScaleMode::Linear,
+        signals: vec![
+            Signal::new_real("time", SignalKind::Time, time),
+            Signal::new_real("v(in)", SignalKind::Voltage, volts),
+        ],
+        corner: None,
+        source_points: None,
+        downsampled: false,
+        digital: Vec::new(),
+    };
+    let mut spec = PlotSpec::from_signals(&plot, &["v(in)"], 1000, 400)?;
+    let near = |a: f32, b: f32| (a - b).abs() < 0.5;
+
+    // Around the falling edge, and between two samples, where the view holds none.
+    for (view, first, last) in [((14.143, 14.177), 1.8, 0.0), ((14.17, 14.19), 0.0, 0.0)] {
+        spec.x_range = Some(view);
+        let layout = build_plot_layout(&plot, &spec)?;
+        let pane = &layout.panes[0];
+        let pts = &pane.polylines[0].points;
+        let y = |v: f64| {
+            let up = (v - pane.y_min) / (pane.y_max - pane.y_min);
+            pane.rect.bottom() - up as f32 * pane.rect.h
+        };
+        let (a, b) = (pts[0], pts[pts.len() - 1]);
+        assert!(near(a.x, pane.rect.x) && near(a.y, y(first)), "{a:?}");
+        assert!(near(b.x, pane.rect.right()) && near(b.y, y(last)), "{b:?}");
+        assert!(pane.y_min < 0.0 && pane.y_max > 0.0);
+    }
+
+    // The edge takes half of this view for 1.8 V, so 0.2 V of it take a ninth of that half.
+    spec.x_range = Some((14.1505, 14.1525));
+    spec.panes[0].y_range = Some((0.8, 1.0));
+    let layout = build_plot_layout(&plot, &spec)?;
+    let pane = &layout.panes[0];
+    let inside: f32 = pane.polylines[0]
+        .points
+        .windows(2)
+        .filter(|p| p[0].y != p[1].y)
+        .map(|p| pane.rect.h * (p[1].x - p[0].x) / (p[1].y - p[0].y))
+        .fold(0.0, f32::max);
+    assert!(near(inside, pane.rect.w / 18.0), "{inside}");
+
+    // A loop that turns round outside the view leaves no line along its side.
+    let mut looped = plot;
+    looped.signals = vec![
+        Signal::new_real("v(in)", SignalKind::Voltage, vec![0.0, 2.0, 2.0, 0.0]),
+        Signal::new_real("v(out)", SignalKind::Voltage, vec![0.0, 0.0, 1.8, 1.8]),
+    ];
+    let mut spec = PlotSpec::from_signals(&looped, &["v(out)"], 1000, 400)?;
+    spec.x_range = Some((0.5, 1.5));
+    let layout = build_plot_layout(&looped, &spec)?;
+    let pane = &layout.panes[0];
+    let visible = |x: f32| x >= pane.rect.x && x <= pane.rect.right();
+    let upright = pane.polylines[0]
+        .points
+        .windows(2)
+        .any(|p| p[0].x == p[1].x && visible(p[0].x));
+    assert!(!upright, "{:?}", pane.polylines[0].points);
+    Ok(())
+}

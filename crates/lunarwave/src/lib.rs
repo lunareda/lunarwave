@@ -49,8 +49,8 @@ pub use analysis::timing::{
 pub use expr::{eval_expression, resolve_trace_signal};
 pub use layout::panes::{nearest_polyline, pane_value_at};
 pub use layout::{
-    LaneLevel, LayoutCursor, LayoutLane, LayoutLaneSegment, LayoutNote, LayoutOwnX, LayoutPane,
-    LayoutPolyline, LayoutRightAxis, LayoutTick, LayoutYCursor, PlotLayout,
+    CurveHit, CurvePoint, LaneLevel, LayoutCursor, LayoutLane, LayoutLaneSegment, LayoutNote,
+    LayoutOwnX, LayoutPane, LayoutPolyline, LayoutRightAxis, LayoutTick, LayoutYCursor, PlotLayout,
     build_layout_with_extra, build_multi_plot_layout, build_plot_layout, clean_plot_title,
     elide_middle,
 };
