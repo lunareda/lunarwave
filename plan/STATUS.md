@@ -6,9 +6,13 @@
 - With vertical zoom a line keeps its slope. Points above or below the view were moved onto its border. They keep their place
   now, and the app, the SVG and the PNG clip the line.
 - The automatic vertical range counts the values at the two sides of the view, too.
+- An X-Y curve of a long run keeps its shape. Above four points per pixel of width only every n-th sample was drawn, which lost
+  the edges of a fast signal. Now only the parts that reach no new pixel are left out (`layout/thin.rs`), and a line can have
+  gaps (`LayoutPolyline::lines`). With a zoomed time axis the curve also begins and ends at the sides of the view.
 - *Checked:* workspace tests, clippy, `xtask` checks; 2800 random views against the exact curve (rising and falling X, a
-  hysteresis loop, several sweeps in one trace, gaps, log axes); plots that are not zoomed give the same SVG as before; on
-  screen in LunarSchem's desktop app on macOS. A plot of 10 million points takes 57 ms, 45 ms before.
+  hysteresis loop, several sweeps in one trace, gaps, log axes); plots that are not zoomed give the same SVG as before; X-Y
+  curves of up to 200,000 samples within 1.4 pixels of the exact curve; on screen in LunarSchem's desktop app on macOS. A plot of 10 million points takes 57 ms, 45 ms before. An X-Y
+  curve of 1 million samples takes 9 ms, 4 ms before.
   *Not checked:* Linux, Windows, a browser, a phone. LunarSchem needs a new tag.
 
 ## 0.6.3 (2026-12-27): live-results signal selection and vertical zoom on digital logic lanes

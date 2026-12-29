@@ -812,20 +812,18 @@ fn paint_layout_into_egui(
 
         let pane_painter = painter.with_clip_rect(pane_rect);
         for poly in &pane.polylines {
-            if poly.points.len() < 2 {
-                continue;
+            for line in poly.lines().filter(|line| line.len() > 1) {
+                let pts: Vec<Pos2> = line
+                    .iter()
+                    .map(|pt| Pos2::new(origin.x + pt.x, origin.y + pt.y))
+                    .collect();
+                paint_styled_polyline(
+                    &pane_painter,
+                    &pts,
+                    Stroke::new(poly.line_width.clamp(0.5, 6.0), to_color32(poly.color)),
+                    poly.line_style,
+                );
             }
-            let pts: Vec<Pos2> = poly
-                .points
-                .iter()
-                .map(|pt| Pos2::new(origin.x + pt.x, origin.y + pt.y))
-                .collect();
-            paint_styled_polyline(
-                &pane_painter,
-                &pts,
-                Stroke::new(poly.line_width.clamp(0.5, 6.0), to_color32(poly.color)),
-                poly.line_style,
-            );
         }
 
         if layout.labels_inside {

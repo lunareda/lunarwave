@@ -224,27 +224,26 @@ fn write_svg_pane(svg: &mut String, layout: &PlotLayout, pane: &LayoutPane, pane
 
     let _ = writeln!(svg, r#"  <g clip-path="url(#{clip_id})">"#);
     for line in &pane.polylines {
-        if line.points.is_empty() {
-            continue;
-        }
         let dash_attr = match line.line_style {
             LineStyle::Solid => "",
             LineStyle::Dashed => r#" stroke-dasharray="6 4""#,
             LineStyle::Dotted => r#" stroke-dasharray="2 3""#,
         };
-        let _ = write!(
-            svg,
-            r#"    <polyline fill="none" stroke="{}" stroke-width="{:.2}" stroke-linejoin="round"{dash_attr} points=""#,
-            line.color.to_hex_rgb(),
-            line.line_width.clamp(0.5, 6.0),
-        );
-        for (i, pt) in line.points.iter().enumerate() {
-            if i > 0 {
-                svg.push(' ');
+        for points in line.lines() {
+            let _ = write!(
+                svg,
+                r#"    <polyline fill="none" stroke="{}" stroke-width="{:.2}" stroke-linejoin="round"{dash_attr} points=""#,
+                line.color.to_hex_rgb(),
+                line.line_width.clamp(0.5, 6.0),
+            );
+            for (i, pt) in points.iter().enumerate() {
+                if i > 0 {
+                    svg.push(' ');
+                }
+                let _ = write!(svg, "{:.2},{:.2}", pt.x, pt.y);
             }
-            let _ = write!(svg, "{:.2},{:.2}", pt.x, pt.y);
+            let _ = writeln!(svg, r#"" />"#);
         }
-        let _ = writeln!(svg, r#"" />"#);
     }
     let _ = writeln!(svg, "  </g>");
 
@@ -509,11 +508,13 @@ fn render_png_pane(pixmap: &mut Pixmap, layout: &PlotLayout, pane: &LayoutPane) 
     }
     for line in &pane.polylines {
         let mut pb = PathBuilder::new();
-        for (i, pt) in line.points.iter().enumerate() {
-            if i == 0 {
-                pb.move_to(pt.x, pt.y);
-            } else {
-                pb.line_to(pt.x, pt.y);
+        for points in line.lines() {
+            for (i, pt) in points.iter().enumerate() {
+                if i == 0 {
+                    pb.move_to(pt.x, pt.y);
+                } else {
+                    pb.line_to(pt.x, pt.y);
+                }
             }
         }
         if let Some(path) = pb.finish() {

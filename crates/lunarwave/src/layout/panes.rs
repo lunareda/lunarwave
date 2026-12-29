@@ -9,7 +9,9 @@ use crate::WaveformError;
 use crate::expr::resolve_trace_signal;
 use crate::layout::project::{
     extract_projected_y, map_x_norm, map_y_norm_for_scale, resolve_y_range_for_scale,
+    samples_in_view,
 };
+use crate::layout::thin::{GAP, thin_curve};
 use crate::layout::{LayoutPane, LayoutPolyline, LayoutTick, compute_y_axis_ticks};
 use crate::model::digital::{DigitalTrace, LogicWord, Radix, format_word};
 use crate::model::units::compute_linear_ticks_with_step;
@@ -220,17 +222,18 @@ pub(crate) fn build_lanes_pane(
     Ok(pane)
 }
 
-/// Most points an X-Y curve keeps, per pixel of pane width.
+/// An X-Y curve with more points than this, per pixel of pane width, is thinned.
 const XY_POINTS_PER_PX: usize = 4;
 
-/// A pane plotting each visible trace against `x_signal`, using only the samples whose shared
-/// X value is inside `[x_min, x_max]`.
+/// A pane plotting each visible trace against `x_signal`, for the part of the shared X axis from
+/// `x_min` to `x_max`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_xy_pane(
     plot_cache: &BTreeMap<usize, (&Plot, Vec<f64>)>,
     primary_plot_index: usize,
     x_min: f64,
     x_max: f64,
+    x_scale: ScaleMode,
     pane_spec: &PaneSpec,
     x_signal: &str,
     rect: PlotRect,
@@ -261,13 +264,28 @@ pub(crate) fn build_xy_pane(
         if h_unit.is_empty() {
             h_unit.clone_from(&horizontal.unit);
         }
-        let ys = extract_projected_y(&sig, trace.projection);
-        let hs = extract_projected_y(&horizontal, TraceProjection::Real);
-        let pairs: Vec<(f64, f64)> = xs
-            .iter()
-            .zip(hs.iter().zip(&ys))
-            .filter(|(x, (h, v))| (x_min..=x_max).contains(*x) && h.is_finite() && v.is_finite())
-            .map(|(_, (&h, &v))| (h, v))
+        let mut ys = extract_projected_y(&sig, trace.projection);
+        let mut hs = extract_projected_y(&horizontal, TraceProjection::Real);
+        for (h, v) in hs.iter_mut().zip(&mut ys) {
+            if !h.is_finite() || !v.is_finite() {
+                (*h, *v) = (f64::NAN, f64::NAN);
+            }
+        }
+        // Both lists leave out the same samples, so their points belong together. Where the X axis
+        // goes round outside the view, the curve has a gap.
+        let in_view = |values: &[f64]| {
+            samples_in_view(xs, values, (x_min, x_max), x_scale, ScaleMode::Linear)
+        };
+        let pairs: Vec<(f64, f64)> = in_view(&hs)
+            .into_iter()
+            .zip(in_view(&ys))
+            .map(|((at, h), (_, v))| {
+                if (0.0..=1.0).contains(&at) {
+                    (h, v)
+                } else {
+                    (f64::NAN, f64::NAN)
+                }
+            })
             .collect();
         for &(h, v) in &pairs {
             h_lo = h_lo.min(h);
@@ -321,20 +339,15 @@ pub(crate) fn build_xy_pane(
     let polylines = curves
         .into_iter()
         .map(|curve| {
-            let stride = curve.pairs.len().div_ceil(cap).max(1);
-            let points = curve
-                .pairs
-                .iter()
-                .step_by(stride)
-                .filter_map(|&(h, v)| {
-                    let u = map_x_norm(h, h_min, h_max, ScaleMode::Linear)?;
-                    let w = map_y_norm_for_scale(v, y_min, y_max, ScaleMode::Linear)?;
-                    Some(PlotPoint {
-                        x: rect.x + u as f32 * rect.w,
-                        y: rect.bottom() - w as f32 * rect.h,
-                    })
+            let pixel = |&(h, v): &(f64, f64)| {
+                let u = map_x_norm(h, h_min, h_max, ScaleMode::Linear);
+                let w = map_y_norm_for_scale(v, y_min, y_max, ScaleMode::Linear);
+                u.zip(w).map_or(GAP, |(u, w)| PlotPoint {
+                    x: rect.x + u as f32 * rect.w,
+                    y: rect.bottom() - w as f32 * rect.h,
                 })
-                .collect();
+            };
+            let points = thin_curve(curve.pairs.iter().map(pixel), rect, cap);
             let trace = pane_spec
                 .traces
                 .iter()

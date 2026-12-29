@@ -106,6 +106,14 @@ pub struct PlotPoint {
     pub y: f32,
 }
 
+impl PlotPoint {
+    /// Whether this is a place on the plot, not the end of a line.
+    #[must_use]
+    pub fn is_drawn(&self) -> bool {
+        self.x.is_finite() && self.y.is_finite()
+    }
+}
+
 /// Built-in color themes for LunarWave plot rendering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -5,6 +5,7 @@ pub(crate) mod labels;
 pub(crate) mod notes;
 pub(crate) mod panes;
 mod project;
+mod thin;
 
 use std::collections::BTreeMap;
 
@@ -46,7 +47,17 @@ pub struct LayoutPolyline {
     pub line_width: f32,
     pub line_style: LineStyle,
     pub y_axis: YAxisSide,
+    /// The corners of the line. A point that is not finite ends one line; see [`Self::lines`].
     pub points: Vec<PlotPoint>,
+}
+
+impl LayoutPolyline {
+    /// The unbroken lines to draw, one after the other.
+    pub fn lines(&self) -> impl Iterator<Item = &[PlotPoint]> {
+        self.points
+            .split(|point| !point.is_drawn())
+            .filter(|line| !line.is_empty())
+    }
 }
 
 /// Right-side secondary Y axis geometry when a pane contains right-axis traces.
@@ -471,6 +482,7 @@ fn build_pane(
                 primary_plot_index,
                 x_min,
                 x_max,
+                x_scale,
                 pane_spec,
                 x_signal,
                 rect,
