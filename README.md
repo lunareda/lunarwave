@@ -5,10 +5,10 @@
 
 # LunarWave
 
-**A fast waveform viewer for circuit simulation.**
+**High-performance waveform analysis for analog, digital and mixed-signal design.**
 
-It opens SPICE `.raw`, VCD and FST files, plots and measures them, and exports what you see.<br>
-A desktop app, a command line and a set of Rust crates.
+Open SPICE `.raw`, VCD and FST files. Compare runs, measure timing and inspect frequency response.<br>
+Use the desktop viewer, automate plots from the command line or embed the Rust libraries in your own application.
 
 [![Checks](https://github.com/lunareda/lunarwave/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/lunareda/lunarwave/actions/workflows/check.yml)
 [![Version](https://img.shields.io/github/v/tag/lunareda/lunarwave?label=version&color=fabd2f)](https://github.com/lunareda/lunarwave/tags)
@@ -22,20 +22,20 @@ A desktop app, a command line and a set of Rust crates.
 
 </div>
 
-LunarWave is the waveform viewer inside [LunarSchem](https://github.com/lunareda/lunarschem), and it also works on its own
-with the files of ngspice and of digital simulators.
+LunarWave is the waveform viewer in [LunarSchem](https://github.com/lunareda/lunarschem).
+It also opens results from ngspice and digital simulators as a standalone application.
 
-## What it does
+## Compare and measure waveforms
 
-- **Analog and digital on one time axis.** Voltages in panes, logic signals and buses in lanes.
-- **Cursors and measurements.** Two cursors with the difference and slope between them, statistics, rise times, spectrum,
-  and expressions such as `v(out) - v(in)`.
-- **Bode plots and sweeps.** Gain and phase of an AC run, and all the runs of a sweep laid over each other.
-- **Follows a running simulation.** When the file grows, the new samples appear, and your zoom and cursors stay put.
-- **Compares files.** Lay another file over the open one, and show or hide its runs one by one.
-- **Remembers your view.** Signals, panes, cursors and notes are saved beside the file and come back when you open it.
-- **Exports** SVG, PNG and CSV, from the window or the command line.
-- **Made for large files.** Zooming out keeps narrow spikes visible, and damaged files give an error, not a crash.
+- **Align analog and digital signals.** Follow a logic transition and the voltage it controls on the same time axis.
+- **Measure a response.** Use two cursors to read differences and slopes. Calculate rise times, statistics,
+  spectra and expressions such as `v(out) - v(in)`.
+- **Compare sweeps and corners.** Overlay runs, toggle individual traces and inspect gain and phase on a Bode plot.
+- **Follow a running simulation.** New samples appear as the file grows, preserving your zoom and cursors.
+- **Compare files.** Overlay two result files to see what changed between design revisions.
+- **Reopen a saved view.** LunarWave stores signals, panes, cursors and notes beside the results file.
+- **Export results.** Save plots as SVG or PNG and data as CSV from the window or command line.
+- **Inspect large traces.** Narrow spikes stay visible when you zoom out. The readers report errors for damaged files.
 
 <table>
   <tr>
@@ -46,8 +46,8 @@ with the files of ngspice and of digital simulators.
 
 ## Get it
 
-LunarWave is built into every [LunarSchem download](https://github.com/lunareda/lunarschem/releases/latest). The app of its
-own is built from source, with [Rust](https://rustup.rs) 1.85 or newer.
+Every [LunarSchem download](https://github.com/lunareda/lunarschem/releases/latest) includes LunarWave.
+To install the standalone viewer from source, use [Rust](https://rustup.rs) 1.85 or newer.
 
 ```sh
 cargo install --git https://github.com/lunareda/lunarwave lunarwave-app
@@ -65,6 +65,13 @@ lunarwave render run.vcd -s tb.dut.count -o lanes.svg        # digital signals d
 In the window, open files from the File menu or drop them on it. <kbd>Ctrl</kbd>+<kbd>R</kbd> reads a file again.
 The [guide](https://docs.lunareda.org/guides/lunarwave/) covers the viewer's tools and keys.
 
+## Try a comparison
+
+In LunarSchem, run the [two-stage op-amp](https://github.com/lunareda/lunarschem-examples/tree/main/two-stage-opamp)
+with its original compensation capacitor, then repeat with a smaller one. Overlay the step responses
+and use the cursors to compare overshoot and settling time. The [measurement guide](https://docs.lunareda.org/guides/lunarwave/#measure-with-cursors)
+shows how to read the same interval across several runs.
+
 ## Use it in your own program
 
 | Crate | What it holds |
@@ -79,13 +86,20 @@ Every crate in the table also compiles for the browser (`wasm32-unknown-unknown`
 
 ```toml
 [dependencies]
-lunarwave = { git = "https://github.com/lunareda/lunarwave", tag = "v0.6.1" }
-lunarwave-raw = { git = "https://github.com/lunareda/lunarwave", tag = "v0.6.1" }
+lunarwave = { git = "https://github.com/lunareda/lunarwave", tag = "v0.6.4" }
+lunarwave-raw = { git = "https://github.com/lunareda/lunarwave", tag = "v0.6.4" }
 ```
 
 The widget draws the plot and its controls; your app draws the panel around it. It passes in the dataset and a `PlotTheme`,
 the colours for text and borders (`WaveChrome`), a `ControlSink` that records where the controls are, and a `Placement`
 (docked, floating, own window, full page or closed) when the view moves.
+
+## Project direction
+
+LunarWave's role in the [LunarEDA roadmap](https://github.com/lunareda/.github/blob/main/ROADMAP.md)
+is to make design comparisons easy to verify. We're starting with long simulations and large traces.
+We want designers to be able to trace a reported change in performance back to the waveform and
+operating conditions that produced it.
 
 ## Contributing
 

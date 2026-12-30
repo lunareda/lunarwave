@@ -1,5 +1,9 @@
 # LunarWave status
 
+## README and the LunarEDA roadmap
+
+Updated `README.md` to highlight waveform comparisons and link to the LunarEDA 2027–2028 roadmap.
+
 ## 0.6.4 (2026-12-29): X-Y panes in use, and dashed lines
 - Zoom (wheel, pinch, box, `+`/`-`) and pan (drag, sideways scroll, `[`/`]`) in an X-Y pane act on the pane's own horizontal
   axis (`PaneSpec::own_x_range`). They changed the hidden time range, which took parts of the curve away. Fit, undo and a
